@@ -1,0 +1,35 @@
+{
+  "name": "My workflow",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "new-request",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.3,
+      "position": [
+        0,
+        0
+      ],
+      "id": "ce480219-6c9b-41bf-ab0e-1f5d7fc78545",
+      "name": "Webhook",
+      "webhookId": "b2913ef2-7b1e-473c-96fb-9e2fcd657845"
+    }
+  ],
+  "pinData": {},
+  "connections": {},
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "ddd49099-2b17-4d90-8685-c3e6f82cc570",
+  "meta": {
+    "instanceId": "af86440020085d1a266bba2121df2eed564913eadf82925272fff1edc6707c22"
+  },
+  "nodeGroups": [],
+  "id": "BjxYKWBE3s0ctNjb",
+  "tags": []
+}
