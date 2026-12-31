@@ -1,0 +1,1956 @@
+
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SmartLead AI Pro | Dashboard</title>
+
+<style>
+:root {
+    --primary:#6558e8;
+    --dark:#171a35;
+    --background:#f4f6fb;
+    --white:#fff;
+    --text:#20263a;
+    --muted:#81899c;
+    --border:#e9ebf2;
+    --green:#159b72;
+    --orange:#d99524;
+    --red:#df5656;
+}
+
+* {box-sizing:border-box}
+
+body {
+    margin:0;
+    font-family:Arial,sans-serif;
+    background:var(--background);
+    color:var(--text);
+}
+
+header {
+    background:var(--dark);
+    color:white;
+    padding:22px 5%;
+    display:flex;
+    justify-content:space-between;
+    align-items:center;
+}
+
+.brand {font-size:22px;font-weight:bold}
+.brand span {color:#a9a2ff}
+.header-status {font-size:13px;color:#c9cbe0}
+
+main {
+    max-width:1500px;
+    margin:35px auto;
+    padding:0 25px;
+}
+
+.heading {
+    display:flex;
+    justify-content:space-between;
+    align-items:center;
+    margin-bottom:28px;
+}
+
+h1 {margin:0 0 8px;font-size:27px}
+.subtitle {color:var(--muted);font-size:14px}
+
+button {
+    border:none;
+    border-radius:9px;
+    padding:11px 16px;
+    color:white;
+    font-weight:bold;
+    cursor:pointer;
+    transition:.2s;
+}
+
+button:hover {opacity:.88}
+button:disabled {opacity:.5;cursor:wait}
+
+.btn-primary {background:var(--primary)}
+.btn-accept {background:var(--green)}
+.btn-reject {background:var(--red)}
+.btn-neutral {background:#647087}
+
+.stats {
+    display:grid;
+    grid-template-columns:repeat(3,1fr);
+    gap:18px;
+    margin-bottom:27px;
+}
+
+.card {
+    background:var(--white);
+    padding:23px;
+    border:1px solid var(--border);
+    border-radius:14px;
+}
+
+.stat-label {font-size:13px;color:var(--muted)}
+.stat-value {font-size:30px;font-weight:bold;margin-top:13px}
+.stat-note {font-size:12px;color:var(--muted);margin-top:7px}
+
+.panel {
+    background:var(--white);
+    border:1px solid var(--border);
+    border-radius:14px;
+    overflow:hidden;
+    margin-bottom:24px;
+}
+
+.panel-header {
+    padding:21px 23px;
+    border-bottom:1px solid var(--border);
+    display:flex;
+    justify-content:space-between;
+    align-items:center;
+    gap:12px;
+}
+
+.panel-header h2 {margin:0;font-size:17px}
+
+.table-container {overflow-x:auto}
+
+table {
+    width:100%;
+    border-collapse:collapse;
+    min-width:1100px;
+}
+
+th,td {
+    text-align:left;
+    padding:16px;
+    border-bottom:1px solid var(--border);
+    font-size:13px;
+}
+
+th {background:#fafbfe;color:var(--muted)}
+tr.prospect {cursor:pointer}
+tr.prospect:hover {background:#f8f8ff}
+
+.prospect-name {font-weight:bold;margin-bottom:5px}
+.muted {color:var(--muted)}
+.score {font-weight:bold;color:var(--primary)}
+.money {font-weight:bold;color:var(--green);white-space:nowrap}
+
+.pill {
+    display:inline-block;
+    padding:6px 10px;
+    border-radius:20px;
+    font-size:11px;
+    font-weight:bold;
+    white-space:nowrap;
+}
+
+.status-pending {background:#fff4dc;color:#a36b00}
+.status-accepted {background:#e1f6ed;color:#12815d}
+.status-rejected {background:#ffe8e8;color:#c33f3f}
+.urgent {background:#ffe8e8;color:var(--red)}
+.normal {background:#e9f5ff;color:#2672b8}
+.medium {background:#fff4dc;color:#a36b00}
+.high {background:#e1f6ed;color:#12815d}
+
+.sales-new {background:#eef0f7;color:#596176}
+.sales-contacted {background:#e9f5ff;color:#2672b8}
+.sales-negotiation {background:#fff4dc;color:#a36b00}
+.sales-won {background:#e1f6ed;color:#12815d}
+.sales-lost {background:#ffe8e8;color:#c33f3f}
+
+/* PERFORMANCE COMMERCIALE */
+
+.performance-grid {
+    display:grid;
+    grid-template-columns:repeat(5,1fr);
+    gap:15px;
+    padding:20px;
+}
+
+.performance-card {
+    background:#f8f9fc;
+    border:1px solid var(--border);
+    border-radius:12px;
+    padding:18px;
+    min-width:0;
+}
+
+.performance-label {
+    color:var(--muted);
+    font-size:12px;
+    line-height:1.5;
+}
+
+.performance-value {
+    font-size:23px;
+    font-weight:bold;
+    margin-top:10px;
+    overflow-wrap:anywhere;
+}
+
+.performance-note {
+    color:var(--muted);
+    font-size:11px;
+    margin-top:7px;
+}
+
+.chart-area {padding:20px 23px 25px}
+
+.chart-row {
+    display:grid;
+    grid-template-columns:140px 1fr 45px;
+    gap:12px;
+    align-items:center;
+    margin:17px 0;
+    font-size:12px;
+}
+
+.chart-label {font-weight:bold}
+.chart-track {
+    height:13px;
+    background:#eef0f7;
+    border-radius:20px;
+    overflow:hidden;
+}
+
+.chart-bar {
+    height:100%;
+    width:0;
+    border-radius:20px;
+    transition:width .4s ease;
+}
+
+.bar-new {background:#929bb1}
+.bar-contacted {background:#4b9bd8}
+.bar-negotiation {background:#e3ad45}
+.bar-won {background:#159b72}
+.bar-lost {background:#df5656}
+
+.chart-count {text-align:right;font-weight:bold}
+
+/* FILTRES */
+
+.filters {
+    padding:20px 23px;
+    display:grid;
+    grid-template-columns:minmax(220px,1fr) 200px 200px auto;
+    gap:13px;
+    align-items:center;
+    border-bottom:1px solid var(--border);
+}
+
+.search-box,.filter-select,.sales-select,.value-input {
+    width:100%;
+    padding:12px 14px;
+    border:1px solid var(--border);
+    border-radius:9px;
+    background:#fafbfe;
+    color:var(--text);
+    font-size:13px;
+    outline:none;
+}
+
+.search-box:focus,.filter-select:focus,
+.sales-select:focus,.value-input:focus {
+    border-color:var(--primary);
+}
+
+.btn-reset {background:#eef0f7;color:#596176}
+
+.filter-info {
+    padding:0 23px 14px;
+    color:var(--muted);
+    font-size:12px;
+}
+
+/* VUE TABLEAU / KANBAN */
+
+.view-switch {
+    display:flex;
+    gap:8px;
+    padding:15px 23px;
+    border-bottom:1px solid var(--border);
+}
+
+.view-button {background:#eef0f7;color:#596176}
+.view-button.active {background:var(--primary);color:white}
+
+.kanban-container {
+    display:none;
+    padding:20px;
+    overflow-x:auto;
+}
+
+.kanban-board {
+    display:grid;
+    grid-template-columns:repeat(5,minmax(230px,1fr));
+    gap:15px;
+    align-items:start;
+    min-width:1200px;
+}
+
+.kanban-column {
+    background:#f5f6fa;
+    border:1px solid var(--border);
+    border-radius:12px;
+    min-height:300px;
+    overflow:hidden;
+    transition:background .2s,border .2s;
+}
+
+.kanban-column.drag-over {
+    background:#eeecff;
+    border:2px dashed var(--primary);
+}
+
+.kanban-column-header {
+    padding:15px;
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    border-bottom:1px solid var(--border);
+    font-size:13px;
+    font-weight:bold;
+}
+
+.kanban-count {
+    background:white;
+    color:var(--muted);
+    border-radius:20px;
+    padding:4px 9px;
+    font-size:11px;
+}
+
+.kanban-cards {
+    padding:12px;
+    display:flex;
+    flex-direction:column;
+    gap:12px;
+    min-height:220px;
+}
+
+.kanban-card {
+    background:white;
+    border:1px solid var(--border);
+    border-radius:10px;
+    padding:14px;
+    cursor:grab;
+    transition:.2s;
+    user-select:none;
+}
+
+.kanban-card:hover {
+    border-color:var(--primary);
+    transform:translateY(-2px);
+    box-shadow:0 5px 15px rgba(30,35,70,.07);
+}
+
+.kanban-card:active {cursor:grabbing}
+.kanban-card.dragging {opacity:.4;transform:scale(.97)}
+.kanban-card-name {font-size:14px;font-weight:bold;margin-bottom:6px}
+.kanban-card-company {color:var(--muted);font-size:12px;margin-bottom:12px}
+
+.kanban-card-info {
+    display:flex;
+    justify-content:space-between;
+    align-items:center;
+    gap:5px;
+    margin-bottom:12px;
+    flex-wrap:wrap;
+}
+
+.kanban-card-score {color:var(--primary);font-weight:bold;font-size:13px}
+.kanban-card-value {font-size:12px;color:var(--green);font-weight:bold;margin-bottom:12px}
+
+.kanban-card select {
+    width:100%;
+    padding:9px;
+    border:1px solid var(--border);
+    border-radius:7px;
+    background:#fafbfe;
+    font-size:12px;
+    color:var(--text);
+    cursor:pointer;
+}
+
+.kanban-empty {
+    padding:20px 10px;
+    text-align:center;
+    color:var(--muted);
+    font-size:12px;
+    pointer-events:none;
+}
+
+/* FICHE PROSPECT */
+
+.details {display:none}
+.details-content {padding:24px}
+
+.detail-grid {
+    display:grid;
+    grid-template-columns:1fr 1fr;
+    gap:17px;
+}
+
+.detail-block {
+    background:#f8f9fc;
+    padding:18px;
+    border-radius:11px;
+}
+
+.detail-block h3 {font-size:13px;margin-top:0}
+.detail-block p,.detail-block li {
+    font-size:13px;
+    line-height:1.7;
+    color:#515b70;
+}
+
+.detail-block ul {padding-left:20px}
+.email {white-space:pre-wrap}
+
+.validation-actions,.sales-actions {
+    display:flex;
+    gap:10px;
+    flex-wrap:wrap;
+    margin-top:15px;
+}
+
+.current-status {margin-top:12px;font-size:13px}
+
+.history-list {padding-left:20px;margin-bottom:0}
+.history-list li {margin-bottom:9px;font-size:13px;line-height:1.6}
+
+.value-editor {
+    display:grid;
+    grid-template-columns:minmax(180px,1fr) auto;
+    gap:12px;
+    align-items:end;
+    max-width:500px;
+}
+
+.value-editor label {
+    display:block;
+    font-size:12px;
+    font-weight:bold;
+    margin-bottom:8px;
+}
+
+.value-help {font-size:11px;color:var(--muted);margin-top:8px}
+
+.message {
+    padding:13px 16px;
+    margin:15px 0;
+    border-radius:9px;
+    font-size:13px;
+    display:none;
+}
+
+.message.success {display:block;background:#e1f6ed;color:#12815d}
+.message.error {display:block;background:#ffe8e8;color:#c33f3f}
+
+.empty {text-align:center;padding:35px;color:var(--muted)}
+
+footer {
+    text-align:center;
+    color:var(--muted);
+    padding:35px;
+    font-size:12px;
+}
+
+@media(max-width:1100px) {
+    .performance-grid {grid-template-columns:repeat(3,1fr)}
+}
+
+@media(max-width:1050px) {
+    .filters {grid-template-columns:1fr 1fr}
+}
+
+@media(max-width:850px) {
+    .stats {grid-template-columns:repeat(2,1fr)}
+    .detail-grid {grid-template-columns:1fr}
+    .btn-reset {grid-column:1/-1}
+}
+
+@media(max-width:600px) {
+    .performance-grid {grid-template-columns:1fr 1fr}
+    .chart-row {grid-template-columns:100px 1fr 30px;gap:7px}
+    .value-editor {grid-template-columns:1fr}
+}
+
+@media(max-width:550px) {
+    .heading {align-items:flex-start;flex-direction:column;gap:15px}
+    .stats {grid-template-columns:1fr 1fr}
+    main {padding:0 12px}
+    header {padding:18px;gap:10px}
+    .filters {grid-template-columns:1fr}
+    .btn-reset {grid-column:auto}
+    .view-switch {flex-wrap:wrap}
+    .performance-value {font-size:19px}
+}
+</style>
+</head>
+
+<body>
+
+<header>
+    <div class="brand">SmartLead <span>AI Pro</span></div>
+    <div class="header-status">● AI Qualification Platform</div>
+</header>
+
+<main>
+
+<section class="heading">
+    <div>
+        <h1>Dashboard</h1>
+        <div class="subtitle">
+            Intelligent commercial lead management and qualification.
+        </div>
+    </div>
+
+    <div style="display:flex;gap:10px;flex-wrap:wrap;">
+        <button class="btn-primary" onclick="loadData()">↻ Actualiser</button>
+        <button class="btn-accept" onclick="exportCSV()">↓ Exporter CSV</button>
+    </div>
+</section>
+
+<!-- STATISTIQUES IA -->
+
+<section class="stats">
+
+    <div class="card">
+        <div class="stat-label">Total prospects analysés</div>
+        <div class="stat-value" id="total">0</div>
+        <div class="stat-note">Prospects analysés par l'IA</div>
+    </div>
+
+    <div class="card">
+        <div class="stat-label">Score moyen</div>
+        <div class="stat-value" id="average">0</div>
+        <div class="stat-note">Sur 100 points</div>
+    </div>
+
+    <div class="card">
+        <div class="stat-label">Priorités urgentes</div>
+        <div class="stat-value" id="urgent">0</div>
+        <div class="stat-note">À traiter rapidement</div>
+    </div>
+
+    <div class="card">
+        <div class="stat-label">En attente</div>
+        <div class="stat-value" id="pending">0</div>
+        <div class="stat-note">Validation humaine requise</div>
+    </div>
+
+    <div class="card">
+        <div class="stat-label">Prospects acceptés</div>
+        <div class="stat-value" id="accepted">0</div>
+        <div class="stat-note">Validés par un commercial</div>
+    </div>
+
+    <div class="card">
+        <div class="stat-label">Prospects rejetés</div>
+        <div class="stat-value" id="rejected">0</div>
+        <div class="stat-note">Refusés par un commercial</div>
+    </div>
+
+</section>
+
+<!-- PERFORMANCE COMMERCIALE -->
+
+<section class="panel">
+
+    <div class="panel-header">
+        <h2>Performance commerciale</h2>
+        <span class="muted">Montants en EUR (€)</span>
+    </div>
+
+    <div class="performance-grid">
+
+        <div class="performance-card">
+            <div class="performance-label">Valeur du pipeline ouvert</div>
+            <div class="performance-value" id="pipeline-value">0 €</div>
+            <div class="performance-note">Nouveau, contacté et négociation</div>
+        </div>
+
+        <div class="performance-card">
+            <div class="performance-label">Chiffre d'affaires gagné</div>
+            <div class="performance-value" id="won-revenue">0 €</div>
+            <div class="performance-note">Valeur des contrats gagnés</div>
+        </div>
+
+        <div class="performance-card">
+            <div class="performance-label">Prospects gagnés</div>
+            <div class="performance-value" id="won-count">0</div>
+            <div class="performance-note">Clients convertis</div>
+        </div>
+
+        <div class="performance-card">
+            <div class="performance-label">Prospects perdus</div>
+            <div class="performance-value" id="lost-count">0</div>
+            <div class="performance-note">Opportunités clôturées sans vente</div>
+        </div>
+
+        <div class="performance-card">
+            <div class="performance-label">Taux de conversion</div>
+            <div class="performance-value" id="conversion-rate">0 %</div>
+            <div class="performance-note">Gagnés / (gagnés + perdus)</div>
+        </div>
+
+    </div>
+
+    <div class="panel-header">
+        <h2>Répartition du pipeline commercial</h2>
+        <span class="muted">Nombre de prospects par statut</span>
+    </div>
+
+    <div class="chart-area" id="sales-chart">
+
+        <div class="chart-row">
+            <span class="chart-label">Nouveau</span>
+            <div class="chart-track"><div class="chart-bar bar-new" id="bar-nouveau"></div></div>
+            <span class="chart-count" id="count-nouveau">0</span>
+        </div>
+
+        <div class="chart-row">
+            <span class="chart-label">Contacté</span>
+            <div class="chart-track"><div class="chart-bar bar-contacted" id="bar-contacte"></div></div>
+            <span class="chart-count" id="count-contacte">0</span>
+        </div>
+
+        <div class="chart-row">
+            <span class="chart-label">Négociation</span>
+            <div class="chart-track"><div class="chart-bar bar-negotiation" id="bar-negociation"></div></div>
+            <span class="chart-count" id="count-negociation">0</span>
+        </div>
+
+        <div class="chart-row">
+            <span class="chart-label">Gagné</span>
+            <div class="chart-track"><div class="chart-bar bar-won" id="bar-gagne"></div></div>
+            <span class="chart-count" id="count-gagne">0</span>
+        </div>
+
+        <div class="chart-row">
+            <span class="chart-label">Perdu</span>
+            <div class="chart-track"><div class="chart-bar bar-lost" id="bar-perdu"></div></div>
+            <span class="chart-count" id="count-perdu">0</span>
+        </div>
+
+    </div>
+</section>
+
+<!-- LISTE DES PROSPECTS -->
+
+<section class="panel">
+
+    <div class="panel-header">
+        <h2>Prospects qualifiés</h2>
+        <span class="muted" id="count">Chargement...</span>
+    </div>
+
+    <div class="filters">
+
+        <input
+            type="search"
+            id="search"
+            class="search-box"
+            placeholder="⌕ Rechercher un nom, email, entreprise..."
+            oninput="applyFilters()">
+
+        <select id="status-filter" class="filter-select" onchange="applyFilters()">
+            <option value="all">Toutes les validations</option>
+            <option value="pending">En attente</option>
+            <option value="accepted">Acceptés</option>
+            <option value="rejected">Rejetés</option>
+        </select>
+
+        <select id="sales-filter" class="filter-select" onchange="applyFilters()">
+            <option value="all">Tous les suivis commerciaux</option>
+            <option value="nouveau">Nouveau</option>
+            <option value="contacte">Contacté</option>
+            <option value="negociation">En négociation</option>
+            <option value="gagne">Client gagné</option>
+            <option value="perdu">Client perdu</option>
+        </select>
+
+        <button class="btn-reset" onclick="resetFilters()">Réinitialiser</button>
+
+    </div>
+
+    <div class="filter-info" id="filter-info">
+        Affichage de tous les prospects.
+    </div>
+
+    <div class="view-switch">
+        <button class="view-button active" id="table-view-button" onclick="switchView('table')">
+            ☷ Vue tableau
+        </button>
+
+        <button class="view-button" id="kanban-view-button" onclick="switchView('kanban')">
+            ▦ Vue Kanban
+        </button>
+    </div>
+
+    <div id="table-view">
+        <div class="table-container">
+            <table>
+                <thead>
+                    <tr>
+                        <th>Prospect</th>
+                        <th>Entreprise</th>
+                        <th>Secteur</th>
+                        <th>Score IA</th>
+                        <th>Potentiel</th>
+                        <th>Priorité</th>
+                        <th>Validation humaine</th>
+                        <th>Suivi commercial</th>
+                        <th>Valeur estimée</th>
+                    </tr>
+                </thead>
+
+                <tbody id="prospects">
+                    <tr><td colspan="9" class="empty">Chargement...</td></tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <div id="kanban-view" class="kanban-container">
+        <div id="kanban-board" class="kanban-board"></div>
+    </div>
+
+</section>
+
+<!-- FICHE DÉTAILLÉE -->
+
+<section class="panel details" id="details">
+
+    <div class="panel-header">
+        <h2 id="detail-title">Analyse du prospect</h2>
+        <button class="btn-neutral" onclick="closeDetails()">Fermer</button>
+    </div>
+
+    <div class="details-content">
+
+        <div id="action-message" class="message"></div>
+        <div id="sales-message" class="message"></div>
+        <div id="value-message" class="message"></div>
+
+        <div class="detail-grid">
+
+            <div class="detail-block">
+                <h3>BESOIN PRINCIPAL</h3>
+                <p id="need"></p>
+            </div>
+
+            <div class="detail-block">
+                <h3>JUSTIFICATION DU SCORE</h3>
+                <p id="justification"></p>
+            </div>
+
+            <div class="detail-block">
+                <h3>SOLUTIONS RECOMMANDÉES</h3>
+                <ul id="solutions"></ul>
+            </div>
+
+            <div class="detail-block">
+                <h3>INFORMATIONS MANQUANTES</h3>
+                <ul id="missing"></ul>
+            </div>
+
+            <div class="detail-block">
+                <h3>PROCHAINE ACTION COMMERCIALE</h3>
+                <p id="next-action"></p>
+            </div>
+
+            <div class="detail-block">
+                <h3>BROUILLON D'EMAIL</h3>
+                <p><strong id="email-subject"></strong></p>
+                <p class="email" id="email-body"></p>
+            </div>
+
+        </div>
+
+        <!-- VALEUR COMMERCIALE -->
+
+        <div class="detail-block" style="margin-top:20px;">
+            <h3>VALEUR ESTIMÉE DE L'OPPORTUNITÉ</h3>
+
+            <p>
+                Indiquez le montant estimé du contrat ou de l'opportunité
+                commerciale pour ce prospect.
+            </p>
+
+            <div class="value-editor">
+                <div>
+                    <label for="deal-value-input">Montant estimé (€)</label>
+                    <input
+                        type="number"
+                        id="deal-value-input"
+                        class="value-input"
+                        min="0"
+                        max="1000000000000"
+                        step="0.01"
+                        value="0"
+                        placeholder="Exemple : 2500">
+                </div>
+
+                <button
+                    class="btn-primary"
+                    id="value-save-button"
+                    onclick="updateDealValue()">
+                    Enregistrer le montant
+                </button>
+            </div>
+
+            <div class="value-help">
+                Devise utilisée : euro (EUR). Le montant est enregistré dans la base de données.
+            </div>
+        </div>
+
+        <!-- VALIDATION HUMAINE -->
+
+        <div class="detail-block" style="margin-top:20px;">
+            <h3>DÉCISION COMMERCIALE : VALIDATION DU PROSPECT</h3>
+
+            <p>
+                Cette décision permet de confirmer ou de refuser
+                la pertinence du prospect après analyse de l'IA.
+            </p>
+
+            <div class="current-status">
+                Statut de validation :
+                <span id="current-status" class="pill status-pending">En attente</span>
+            </div>
+
+            <div class="validation-actions">
+                <button class="btn-accept" id="accept-button" onclick="validateProspect('accepted')">
+                    ✓ Accepter le prospect
+                </button>
+
+                <button class="btn-reject" id="reject-button" onclick="validateProspect('rejected')">
+                    ✕ Rejeter le prospect
+                </button>
+            </div>
+        </div>
+
+        <div class="detail-block" style="margin-top:20px;">
+            <h3>HISTORIQUE DES VALIDATIONS</h3>
+            <ul id="history" class="history-list">
+                <li>Chargement de l'historique...</li>
+            </ul>
+        </div>
+
+        <!-- SUIVI COMMERCIAL -->
+
+        <div class="detail-block" style="margin-top:20px;">
+            <h3>SUIVI COMMERCIAL</h3>
+
+            <p>
+                Suivez l'avancement de ce prospect dans votre processus
+                de vente. Ce statut est indépendant de sa validation humaine.
+            </p>
+
+            <div class="current-status">
+                Statut commercial actuel :
+                <span id="current-sales-status" class="pill sales-new">Nouveau</span>
+            </div>
+
+            <div style="margin-top:18px;">
+                <label for="sales-status-select"
+                    style="display:block;font-size:13px;font-weight:bold;margin-bottom:9px;">
+                    Modifier le statut commercial
+                </label>
+
+                <select id="sales-status-select" class="sales-select">
+                    <option value="nouveau">Nouveau</option>
+                    <option value="contacte">Contacté</option>
+                    <option value="negociation">En négociation</option>
+                    <option value="gagne">Client gagné</option>
+                    <option value="perdu">Client perdu</option>
+                </select>
+            </div>
+
+            <div class="sales-actions">
+                <button class="btn-primary" id="sales-save-button" onclick="updateSalesStatus()">
+                    Enregistrer le statut
+                </button>
+            </div>
+        </div>
+
+        <div class="detail-block" style="margin-top:20px;">
+            <h3>HISTORIQUE DU SUIVI COMMERCIAL</h3>
+            <ul id="sales-history" class="history-list">
+                <li>Chargement de l'historique...</li>
+            </ul>
+        </div>
+
+        <p class="muted">
+            L'email reste un brouillon. Aucune communication n'est envoyée
+            sans action distincte de l'utilisateur.
+        </p>
+
+    </div>
+</section>
+
+</main>
+
+<footer>
+    SmartLead AI Pro · Intelligent B2B Sales Automation
+</footer>
+
+<script>
+
+let records = [];
+let displayedRecords = [];
+let selectedRequestId = null;
+let actionInProgress = false;
+let salesActionInProgress = false;
+let valueActionInProgress = false;
+let currentView = "table";
+let draggedRequestId = null;
+
+/* UTILITAIRES */
+
+function safe(value) {
+    return String(value ?? "Non renseigné").replace(/[&<>"']/g, c => ({
+        "&":"&amp;",
+        "<":"&lt;",
+        ">":"&gt;",
+        '"':"&quot;",
+        "'":"&#039;"
+    })[c]);
+}
+
+function listItems(items) {
+    if (!Array.isArray(items) || items.length === 0) {
+        return "<li>Aucun élément renseigné</li>";
+    }
+    return items.map(item => `<li>${safe(item)}</li>`).join("");
+}
+
+function formatEUR(value) {
+    const amount = Number(value) || 0;
+
+    return new Intl.NumberFormat("fr-FR", {
+        style:"currency",
+        currency:"EUR",
+        minimumFractionDigits:2,
+        maximumFractionDigits:2
+    }).format(amount);
+}
+
+function normalizeStatus(status) {
+    const value = String(status ?? "pending").trim().toLowerCase();
+    if (value === "accepted") return "accepted";
+    if (value === "rejected") return "rejected";
+    return "pending";
+}
+
+function statusLabel(status) {
+    return {
+        pending:"En attente",
+        accepted:"Accepté",
+        rejected:"Rejeté"
+    }[normalizeStatus(status)];
+}
+
+function statusClass(status) {
+    const normalized = normalizeStatus(status);
+    if (normalized === "accepted") return "status-accepted";
+    if (normalized === "rejected") return "status-rejected";
+    return "status-pending";
+}
+
+function normalizeSalesStatus(status) {
+    const value = String(status ?? "nouveau").trim().toLowerCase();
+
+    const allowed = [
+        "nouveau","contacte","negociation","gagne","perdu"
+    ];
+
+    return allowed.includes(value) ? value : "nouveau";
+}
+
+function salesStatusLabel(status) {
+    return {
+        nouveau:"Nouveau",
+        contacte:"Contacté",
+        negociation:"En négociation",
+        gagne:"Client gagné",
+        perdu:"Client perdu"
+    }[normalizeSalesStatus(status)];
+}
+
+function salesStatusClass(status) {
+    return {
+        nouveau:"sales-new",
+        contacte:"sales-contacted",
+        negociation:"sales-negotiation",
+        gagne:"sales-won",
+        perdu:"sales-lost"
+    }[normalizeSalesStatus(status)];
+}
+
+function showMessage(message,type,elementId="action-message") {
+    const box = document.getElementById(elementId);
+    box.textContent = message;
+    box.className = "message " + type;
+}
+
+/* CHARGEMENT DES DONNÉES */
+
+async function loadData() {
+    const table = document.getElementById("prospects");
+
+    table.innerHTML = `
+        <tr><td colspan="9" class="empty">Chargement des données...</td></tr>
+    `;
+
+    try {
+        const response = await fetch("/qualifications");
+
+        if (!response.ok) {
+            throw new Error("Erreur API : " + response.status);
+        }
+
+        const data = await response.json();
+
+        records = Array.isArray(data.qualifications)
+            ? data.qualifications
+            : [];
+
+        updateStatistics();
+        updateCommercialPerformance();
+        applyFilters();
+
+        if (selectedRequestId !== null) {
+            const index = records.findIndex(record =>
+                Number(record.request_id) === Number(selectedRequestId)
+            );
+
+            if (index !== -1) {
+                await showDetails(index,false);
+            }
+        }
+
+    } catch (error) {
+        table.innerHTML = `
+            <tr>
+                <td colspan="9" class="empty">
+                    Impossible de charger les données :
+                    ${safe(error.message)}
+                    <br><br>
+                    Vérifiez que FastAPI fonctionne.
+                </td>
+            </tr>
+        `;
+
+        document.getElementById("count").textContent = "Erreur";
+    }
+}
+
+/* STATISTIQUES IA */
+
+function updateStatistics() {
+    const scores = records.map(record =>
+        Number(record.qualification?.score) || 0
+    );
+
+    const average = scores.length
+        ? Math.round(scores.reduce((a,b) => a+b,0) / scores.length)
+        : 0;
+
+    const urgent = records.filter(record =>
+        String(record.qualification?.priority || "")
+            .trim().toLowerCase() === "urgente"
+    ).length;
+
+    const pending = records.filter(record =>
+        normalizeStatus(record.validation_status) === "pending"
+    ).length;
+
+    const accepted = records.filter(record =>
+        normalizeStatus(record.validation_status) === "accepted"
+    ).length;
+
+    const rejected = records.filter(record =>
+        normalizeStatus(record.validation_status) === "rejected"
+    ).length;
+
+    document.getElementById("total").textContent = records.length;
+    document.getElementById("average").textContent = average + "/100";
+    document.getElementById("urgent").textContent = urgent;
+    document.getElementById("pending").textContent = pending;
+    document.getElementById("accepted").textContent = accepted;
+    document.getElementById("rejected").textContent = rejected;
+}
+
+/* PERFORMANCE COMMERCIALE */
+
+function updateCommercialPerformance() {
+    const counts = {
+        nouveau:0,
+        contacte:0,
+        negociation:0,
+        gagne:0,
+        perdu:0
+    };
+
+    let pipelineValue = 0;
+    let wonRevenue = 0;
+    let wonCount = 0;
+    let lostCount = 0;
+
+    records.forEach(record => {
+        const status = normalizeSalesStatus(record.sales_status);
+        const value = Math.max(0,Number(record.deal_value) || 0);
+
+        counts[status]++;
+
+        if (["nouveau","contacte","negociation"].includes(status)) {
+            pipelineValue += value;
+        }
+
+        if (status === "gagne") {
+            wonRevenue += value;
+            wonCount++;
+        }
+
+        if (status === "perdu") {
+            lostCount++;
+        }
+    });
+
+    const closedCount = wonCount + lostCount;
+    const conversionRate = closedCount > 0
+        ? (wonCount / closedCount) * 100
+        : 0;
+
+    document.getElementById("pipeline-value").textContent =
+        formatEUR(pipelineValue);
+
+    document.getElementById("won-revenue").textContent =
+        formatEUR(wonRevenue);
+
+    document.getElementById("won-count").textContent = wonCount;
+    document.getElementById("lost-count").textContent = lostCount;
+
+    document.getElementById("conversion-rate").textContent =
+        conversionRate.toFixed(1).replace(".",",") + " %";
+
+    const maximum = Math.max(1,...Object.values(counts));
+
+    Object.entries(counts).forEach(([status,count]) => {
+        const bar = document.getElementById("bar-" + status);
+        const label = document.getElementById("count-" + status);
+
+        bar.style.width = ((count / maximum) * 100) + "%";
+        label.textContent = count;
+    });
+}
+
+/* RECHERCHE ET FILTRAGE */
+
+function applyFilters() {
+    const search = document.getElementById("search")
+        .value.trim().toLowerCase();
+
+    const selectedStatus = document.getElementById("status-filter").value;
+    const selectedSalesStatus = document.getElementById("sales-filter").value;
+
+    const filteredRecords = records.filter(record => {
+        const q = record.qualification || {};
+
+        const searchableText = [
+            record.name,record.email,record.company,record.industry,
+            q.prospect_name,q.email,q.company,q.industry
+        ]
+        .filter(value => value !== null && value !== undefined)
+        .join(" ")
+        .toLowerCase();
+
+        const matchesSearch = searchableText.includes(search);
+
+        const status = normalizeStatus(record.validation_status);
+        const matchesStatus =
+            selectedStatus === "all" || status === selectedStatus;
+
+        const salesStatus = normalizeSalesStatus(record.sales_status);
+        const matchesSalesStatus =
+            selectedSalesStatus === "all" ||
+            salesStatus === selectedSalesStatus;
+
+        return matchesSearch && matchesStatus && matchesSalesStatus;
+    });
+
+    displayedRecords = filteredRecords;
+
+    renderTable(filteredRecords);
+    renderKanban(filteredRecords);
+
+    document.getElementById("count").textContent =
+        filteredRecords.length + " résultat(s) sur " + records.length;
+
+    document.getElementById("filter-info").textContent =
+        filteredRecords.length === records.length
+            ? "Affichage de tous les prospects."
+            : filteredRecords.length +
+              " prospect(s) correspondent à votre recherche et à vos filtres.";
+}
+
+/* EXPORT CSV */
+
+function exportCSV() {
+    if (displayedRecords.length === 0) {
+        alert("Aucun prospect à exporter.");
+        return;
+    }
+
+    const headers = [
+        "Nom","Email","Entreprise","Secteur","Score IA",
+        "Potentiel commercial","Priorité","Statut de validation",
+        "Suivi commercial","Valeur estimée EUR",
+        "Besoin principal","Prochaine action"
+    ];
+
+    const rows = displayedRecords.map(record => {
+        const q = record.qualification || {};
+
+        return [
+            record.name || q.prospect_name || "",
+            record.email || q.email || "",
+            record.company || q.company || "",
+            record.industry || q.industry || "",
+            q.score ?? "",
+            q.commercial_potential || "",
+            q.priority || "",
+            statusLabel(record.validation_status),
+            salesStatusLabel(record.sales_status),
+            Number(record.deal_value) || 0,
+            q.main_need || "",
+            q.next_action || ""
+        ];
+    });
+
+    function escapeCSV(value) {
+        return '"' + String(value ?? "").replace(/"/g,'""') + '"';
+    }
+
+    const csvContent = [headers,...rows]
+        .map(row => row.map(escapeCSV).join(";"))
+        .join("\r\n");
+
+    const blob = new Blob(
+        ["\uFEFF" + csvContent],
+        {type:"text/csv;charset=utf-8;"}
+    );
+
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+
+    link.href = url;
+    link.download = "SmartLead_AI_Prospects_" +
+        new Date().toISOString().slice(0,10) + ".csv";
+
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+}
+
+/* TABLEAU */
+
+function renderTable(data) {
+    const table = document.getElementById("prospects");
+
+    if (data.length === 0) {
+        table.innerHTML = `
+            <tr>
+                <td colspan="9" class="empty">
+                    Aucun prospect ne correspond à votre recherche.
+                </td>
+            </tr>
+        `;
+        return;
+    }
+
+    table.innerHTML = data.map(record => {
+        const q = record.qualification || {};
+
+        const priority = String(q.priority || "").trim().toLowerCase();
+        const priorityClass = priority === "urgente" ? "urgent" : "normal";
+
+        const potential = String(q.commercial_potential || "")
+            .trim().toLowerCase();
+
+        const potentialClass =
+            potential === "élevé" || potential === "eleve"
+                ? "high"
+                : potential === "faible"
+                    ? "normal"
+                    : "medium";
+
+        const validation = normalizeStatus(record.validation_status);
+        const sales = normalizeSalesStatus(record.sales_status);
+        const requestId = Number(record.request_id);
+
+        return `
+            <tr class="prospect" data-request-id="${requestId}">
+                <td>
+                    <div class="prospect-name">
+                        ${safe(record.name || q.prospect_name)}
+                    </div>
+                    <span class="muted">
+                        ${safe(record.email || q.email)}
+                    </span>
+                </td>
+
+                <td>${safe(record.company || q.company)}</td>
+                <td>${safe(record.industry || q.industry)}</td>
+                <td class="score">${safe(q.score)}/100</td>
+
+                <td>
+                    <span class="pill ${potentialClass}">
+                        ${safe(q.commercial_potential)}
+                    </span>
+                </td>
+
+                <td>
+                    <span class="pill ${priorityClass}">
+                        ${safe(q.priority)}
+                    </span>
+                </td>
+
+                <td>
+                    <span class="pill ${statusClass(validation)}">
+                        ${statusLabel(validation)}
+                    </span>
+                </td>
+
+                <td>
+                    <span class="pill ${salesStatusClass(sales)}">
+                        ${salesStatusLabel(sales)}
+                    </span>
+                </td>
+
+                <td class="money">${formatEUR(record.deal_value)}</td>
+            </tr>
+        `;
+    }).join("");
+
+    table.querySelectorAll("tr.prospect").forEach(row => {
+        row.addEventListener("click",() => {
+            const id = Number(row.dataset.requestId);
+
+            const index = records.findIndex(record =>
+                Number(record.request_id) === id
+            );
+
+            if (index !== -1) showDetails(index);
+        });
+    });
+}
+
+/* CHANGEMENT DE VUE */
+
+function switchView(view) {
+    currentView = view;
+
+    const tableView = document.getElementById("table-view");
+    const kanbanView = document.getElementById("kanban-view");
+
+    const tableButton = document.getElementById("table-view-button");
+    const kanbanButton = document.getElementById("kanban-view-button");
+
+    if (view === "kanban") {
+        tableView.style.display = "none";
+        kanbanView.style.display = "block";
+        tableButton.classList.remove("active");
+        kanbanButton.classList.add("active");
+    } else {
+        tableView.style.display = "block";
+        kanbanView.style.display = "none";
+        kanbanButton.classList.remove("active");
+        tableButton.classList.add("active");
+    }
+}
+
+/* KANBAN */
+
+function renderKanban(data) {
+    const board = document.getElementById("kanban-board");
+
+    const columns = [
+        {id:"nouveau",label:"Nouveau"},
+        {id:"contacte",label:"Contacté"},
+        {id:"negociation",label:"En négociation"},
+        {id:"gagne",label:"Client gagné"},
+        {id:"perdu",label:"Client perdu"}
+    ];
+
+    board.innerHTML = columns.map(column => {
+        const columnRecords = data.filter(record =>
+            normalizeSalesStatus(record.sales_status) === column.id
+        );
+
+        const cards = columnRecords.length
+            ? columnRecords.map(record => {
+                const q = record.qualification || {};
+                const validation = normalizeStatus(record.validation_status);
+                const requestId = Number(record.request_id);
+
+                return `
+                    <div class="kanban-card"
+                         draggable="true"
+                         data-request-id="${requestId}"
+                         onclick="openKanbanDetails(${requestId})"
+                         ondragstart="startKanbanDrag(event,${requestId})"
+                         ondragend="endKanbanDrag(event)">
+
+                        <div class="kanban-card-name">
+                            ${safe(record.name || q.prospect_name)}
+                        </div>
+
+                        <div class="kanban-card-company">
+                            ${safe(record.company || q.company)}
+                        </div>
+
+                        <div class="kanban-card-info">
+                            <span class="kanban-card-score">
+                                ${safe(q.score)}/100
+                            </span>
+
+                            <span class="pill ${statusClass(validation)}">
+                                ${statusLabel(validation)}
+                            </span>
+                        </div>
+
+                        <div class="kanban-card-value">
+                            ${formatEUR(record.deal_value)}
+                        </div>
+
+                        <select
+                            aria-label="Modifier le statut commercial"
+                            onclick="event.stopPropagation()"
+                            onchange="changeKanbanStatus(${requestId},this.value,event)">
+
+                            ${columns.map(option => `
+                                <option value="${option.id}"
+                                    ${option.id === column.id ? "selected" : ""}>
+                                    ${option.label}
+                                </option>
+                            `).join("")}
+
+                        </select>
+                    </div>
+                `;
+            }).join("")
+            : `<div class="kanban-empty">Déposez un prospect ici</div>`;
+
+        return `
+            <div class="kanban-column"
+                 data-status="${column.id}"
+                 ondragover="allowKanbanDrop(event)"
+                 ondragleave="leaveKanbanColumn(event)"
+                 ondrop="dropKanbanCard(event,'${column.id}')">
+
+                <div class="kanban-column-header">
+                    <span>${column.label}</span>
+                    <span class="kanban-count">${columnRecords.length}</span>
+                </div>
+
+                <div class="kanban-cards">${cards}</div>
+            </div>
+        `;
+    }).join("");
+}
+
+/* GLISSER-DÉPOSER */
+
+function startKanbanDrag(event,requestId) {
+    if (salesActionInProgress) {
+        event.preventDefault();
+        return;
+    }
+
+    draggedRequestId = Number(requestId);
+    event.dataTransfer.effectAllowed = "move";
+    event.dataTransfer.setData("text/plain",String(requestId));
+    event.currentTarget.classList.add("dragging");
+}
+
+function endKanbanDrag(event) {
+    event.currentTarget.classList.remove("dragging");
+
+    document.querySelectorAll(".kanban-column").forEach(column => {
+        column.classList.remove("drag-over");
+    });
+
+    draggedRequestId = null;
+}
+
+function allowKanbanDrop(event) {
+    event.preventDefault();
+    event.dataTransfer.dropEffect = "move";
+    event.currentTarget.classList.add("drag-over");
+}
+
+function leaveKanbanColumn(event) {
+    const column = event.currentTarget;
+
+    if (!column.contains(event.relatedTarget)) {
+        column.classList.remove("drag-over");
+    }
+}
+
+function dropKanbanCard(event,newStatus) {
+    event.preventDefault();
+
+    const column = event.currentTarget;
+    column.classList.remove("drag-over");
+
+    const requestId = Number(
+        event.dataTransfer.getData("text/plain") || draggedRequestId
+    );
+
+    if (!requestId || !newStatus) return;
+
+    const record = records.find(item =>
+        Number(item.request_id) === requestId
+    );
+
+    if (!record) return;
+
+    if (normalizeSalesStatus(record.sales_status) === newStatus) return;
+
+    changeKanbanStatus(requestId,newStatus,event);
+}
+
+function openKanbanDetails(requestId) {
+    const index = records.findIndex(record =>
+        Number(record.request_id) === Number(requestId)
+    );
+
+    if (index !== -1) showDetails(index);
+}
+
+/* MODIFICATION DU STATUT DEPUIS LE KANBAN */
+
+async function changeKanbanStatus(requestId,newStatus,event) {
+    if (salesActionInProgress) {
+        applyFilters();
+        return;
+    }
+
+    newStatus = normalizeSalesStatus(newStatus);
+
+    const record = records.find(item =>
+        Number(item.request_id) === Number(requestId)
+    );
+
+    if (!record) return;
+
+    const oldStatus = normalizeSalesStatus(record.sales_status);
+    if (newStatus === oldStatus) return;
+
+    const confirmation = confirm(
+        "Changer le statut commercial de " +
+        (record.name || "ce prospect") +
+        " vers : " + salesStatusLabel(newStatus) + " ?"
+    );
+
+    if (!confirmation) {
+        applyFilters();
+        return;
+    }
+
+    salesActionInProgress = true;
+
+    try {
+        const response = await fetch(
+            `/qualifications/${requestId}/sales-status`,
+            {
+                method:"PATCH",
+                headers:{"Content-Type":"application/json"},
+                body:JSON.stringify({sales_status:newStatus})
+            }
+        );
+
+        const result = await response.json();
+
+        if (!response.ok) {
+            throw new Error(result.detail || "Impossible de modifier le statut.");
+        }
+
+        await loadData();
+
+    } catch (error) {
+        alert(error.message);
+        await loadData();
+
+    } finally {
+        salesActionInProgress = false;
+
+        if (selectedRequestId !== null) {
+            const index = records.findIndex(item =>
+                Number(item.request_id) === Number(selectedRequestId)
+            );
+
+            if (index !== -1) await showDetails(index,false);
+        }
+    }
+}
+
+/* RÉINITIALISATION DES FILTRES */
+
+function resetFilters() {
+    document.getElementById("search").value = "";
+    document.getElementById("status-filter").value = "all";
+    document.getElementById("sales-filter").value = "all";
+    applyFilters();
+}
+
+/* FICHE DÉTAILLÉE */
+
+async function showDetails(index,scroll=true) {
+    const record = records[index];
+    if (!record) return;
+
+    selectedRequestId = record.request_id;
+
+    const q = record.qualification || {};
+    const validation = normalizeStatus(record.validation_status);
+    const sales = normalizeSalesStatus(record.sales_status);
+
+    document.getElementById("detail-title").textContent =
+        (record.name || q.prospect_name || "Prospect") +
+        " — " + (record.company || q.company || "");
+
+    document.getElementById("need").textContent =
+        q.main_need || "Non renseigné";
+
+    document.getElementById("justification").textContent =
+        q.score_justification || "Non renseignée";
+
+    document.getElementById("solutions").innerHTML =
+        listItems(q.recommended_solutions);
+
+    document.getElementById("missing").innerHTML =
+        listItems(q.missing_information);
+
+    document.getElementById("next-action").textContent =
+        q.next_action || "Non renseignée";
+
+    document.getElementById("email-subject").textContent =
+        q.email_subject || "Objet non renseigné";
+
+    document.getElementById("email-body").textContent =
+        q.email_body || "Aucun brouillon disponible";
+
+    const currentStatus = document.getElementById("current-status");
+    currentStatus.textContent = statusLabel(validation);
+    currentStatus.className = "pill " + statusClass(validation);
+
+    const currentSalesStatus =
+        document.getElementById("current-sales-status");
+
+    currentSalesStatus.textContent = salesStatusLabel(sales);
+    currentSalesStatus.className = "pill " + salesStatusClass(sales);
+
+    document.getElementById("sales-status-select").value = sales;
+
+    document.getElementById("deal-value-input").value =
+        Number(record.deal_value) || 0;
+
+    document.getElementById("accept-button").disabled = actionInProgress;
+    document.getElementById("reject-button").disabled = actionInProgress;
+    document.getElementById("sales-save-button").disabled =
+        salesActionInProgress;
+
+    document.getElementById("value-save-button").disabled =
+        valueActionInProgress;
+
+    document.getElementById("action-message").className = "message";
+    document.getElementById("sales-message").className = "message";
+    document.getElementById("value-message").className = "message";
+
+    document.getElementById("details").style.display = "block";
+
+    await loadHistory(record.request_id);
+    await loadSalesHistory(record.request_id);
+
+    if (scroll) {
+        document.getElementById("details").scrollIntoView({
+            behavior:"smooth"
+        });
+    }
+}
+
+/* ENREGISTRER LA VALEUR COMMERCIALE */
+
+async function updateDealValue() {
+    if (selectedRequestId === null || valueActionInProgress) return;
+
+    const input = document.getElementById("deal-value-input");
+    const amount = Number(input.value);
+
+    if (input.value.trim() === "" || !Number.isFinite(amount) ||
+        amount < 0 || amount > 1000000000000) {
+        showMessage(
+            "Veuillez saisir un montant valide, égal ou supérieur à 0 €.",
+            "error",
+            "value-message"
+        );
+        return;
+    }
+
+    valueActionInProgress = true;
+    document.getElementById("value-save-button").disabled = true;
+
+    try {
+        const response = await fetch(
+            `/qualifications/${selectedRequestId}/deal-value`,
+            {
+                method:"PATCH",
+                headers:{"Content-Type":"application/json"},
+                body:JSON.stringify({deal_value:amount})
+            }
+        );
+
+        const result = await response.json();
+
+        if (!response.ok) {
+            throw new Error(result.detail || "Impossible d'enregistrer le montant.");
+        }
+
+        showMessage(
+            "Valeur commerciale enregistrée : " + formatEUR(amount),
+            "success",
+            "value-message"
+        );
+
+        await loadData();
+
+    } catch (error) {
+        showMessage(error.message,"error","value-message");
+
+    } finally {
+        valueActionInProgress = false;
+        document.getElementById("value-save-button").disabled = false;
+    }
+}
+
+/* HISTORIQUE DES VALIDATIONS */
+
+async function loadHistory(requestId) {
+    const history = document.getElementById("history");
+    history.innerHTML = "<li>Chargement...</li>";
+
+    try {
+        const response = await fetch(`/qualifications/${requestId}/history`);
+
+        if (!response.ok) {
+            throw new Error("Impossible de charger l'historique.");
+        }
+
+        const data = await response.json();
+        const entries = data.history || [];
+
+        if (entries.length === 0) {
+            history.innerHTML = "<li>Aucune décision enregistrée.</li>";
+            return;
+        }
+
+        history.innerHTML = entries.map(item => `
+            <li>
+                <strong>${statusLabel(item.new_status)}</strong>
+                — ${safe(item.validated_at)}
+            </li>
+        `).join("");
+
+    } catch (error) {
+        history.innerHTML = `<li>${safe(error.message)}</li>`;
+    }
+}
+
+/* VALIDATION HUMAINE */
+
+async function validateProspect(decision) {
+    if (selectedRequestId === null || actionInProgress) return;
+
+    const confirmationText = decision === "accepted"
+        ? "Voulez-vous accepter ce prospect ?"
+        : "Voulez-vous vraiment rejeter ce prospect ?";
+
+    if (!confirm(confirmationText)) return;
+
+    actionInProgress = true;
+
+    document.getElementById("accept-button").disabled = true;
+    document.getElementById("reject-button").disabled = true;
+
+    try {
+        const response = await fetch(
+            `/qualifications/${selectedRequestId}/validation`,
+            {
+                method:"PATCH",
+                headers:{"Content-Type":"application/json"},
+                body:JSON.stringify({validation_status:decision})
+            }
+        );
+
+        const result = await response.json();
+
+        if (!response.ok) {
+            throw new Error(result.detail || "Erreur de validation.");
+        }
+
+        showMessage(
+            result.message || "Décision enregistrée avec succès.",
+            "success"
+        );
+
+        await loadData();
+
+    } catch (error) {
+        showMessage(error.message,"error");
+
+    } finally {
+        actionInProgress = false;
+        document.getElementById("accept-button").disabled = false;
+        document.getElementById("reject-button").disabled = false;
+    }
+}
+
+/* MODIFICATION DU SUIVI COMMERCIAL */
+
+async function updateSalesStatus() {
+    if (selectedRequestId === null || salesActionInProgress) return;
+
+    const newStatus = normalizeSalesStatus(
+        document.getElementById("sales-status-select").value
+    );
+
+    const currentRecord = records.find(record =>
+        Number(record.request_id) === Number(selectedRequestId)
+    );
+
+    if (!currentRecord) return;
+
+    const oldStatus = normalizeSalesStatus(currentRecord.sales_status);
+
+    if (newStatus === oldStatus) {
+        showMessage(
+            "Ce prospect possède déjà ce statut commercial.",
+            "error",
+            "sales-message"
+        );
+        return;
+    }
+
+    if (!confirm(
+        "Confirmer le changement du statut commercial vers : " +
+        salesStatusLabel(newStatus) + " ?"
+    )) return;
+
+    salesActionInProgress = true;
+    document.getElementById("sales-save-button").disabled = true;
+
+    try {
+        const response = await fetch(
+            `/qualifications/${selectedRequestId}/sales-status`,
+            {
+                method:"PATCH",
+                headers:{"Content-Type":"application/json"},
+                body:JSON.stringify({sales_status:newStatus})
+            }
+        );
+
+        const result = await response.json();
+
+        if (!response.ok) {
+            throw new Error(
+                result.detail ||
+                "Erreur lors de la modification du suivi commercial."
+            );
+        }
+
+        showMessage(
+            result.message || "Statut commercial enregistré avec succès.",
+            "success",
+            "sales-message"
+        );
+
+        await loadData();
+
+    } catch (error) {
+        showMessage(error.message,"error","sales-message");
+
+    } finally {
+        salesActionInProgress = false;
+        document.getElementById("sales-save-button").disabled = false;
+    }
+}
+
+/* HISTORIQUE DU SUIVI COMMERCIAL */
+
+async function loadSalesHistory(requestId) {
+    const history = document.getElementById("sales-history");
+    history.innerHTML = "<li>Chargement...</li>";
+
+    try {
+        const response = await fetch(
+            `/qualifications/${requestId}/sales-history`
+        );
+
+        if (!response.ok) {
+            throw new Error("Impossible de charger l'historique commercial.");
+        }
+
+        const data = await response.json();
+        const entries = data.history || [];
+
+        if (entries.length === 0) {
+            history.innerHTML =
+                "<li>Aucun changement de statut commercial enregistré.</li>";
+            return;
+        }
+
+        history.innerHTML = entries.map(item => {
+            const previous = item.previous_status
+                ? salesStatusLabel(item.previous_status)
+                : "Aucun statut précédent";
+
+            return `
+                <li>
+                    <strong>${safe(previous)}</strong>
+                    →
+                    <strong>${safe(salesStatusLabel(item.new_status))}</strong>
+                    <br>
+                    <span class="muted">${safe(item.changed_at)}</span>
+                </li>
+            `;
+        }).join("");
+
+    } catch (error) {
+        history.innerHTML = `<li>${safe(error.message)}</li>`;
+    }
+}
+
+/* FERMER LA FICHE */
+
+function closeDetails() {
+    document.getElementById("details").style.display = "none";
+    selectedRequestId = null;
+}
+
+/* DÉMARRAGE */
+
+loadData();
+
+</script>
+
+</body>
+</html>
