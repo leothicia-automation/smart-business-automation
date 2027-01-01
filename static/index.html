@@ -261,6 +261,13 @@ th{background:#fafbfe;color:var(--muted)}tr.prospect{cursor:pointer}tr.prospect:
       <div class="sales-actions"><button class="btn-primary" id="sales-save-button" onclick="updateSalesStatus()">Enregistrer le statut</button></div>
     </div>
 
+    <div class="detail-block" id="copilot-history-block" style="margin-top:20px">
+      <div class="detail-block-head">
+        <h3>HISTORIQUE AI SALES COPILOT</h3>
+        <button type="button" class="btn-neutral" id="copilot-history-refresh">Actualiser</button>
+      </div>
+      <div id="copilot-history-list"><p>Aucun échange enregistré pour ce prospect.</p></div>
+    </div>
     <div class="detail-block" style="margin-top:20px"><h3>HISTORIQUE DU SUIVI COMMERCIAL</h3><ul id="sales-history" class="history-list"><li>Chargement...</li></ul></div>
     <p class="muted">L'email reste un brouillon. Aucune communication n'est envoyée sans action distincte de l'utilisateur.</p>
   </div>

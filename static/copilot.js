@@ -294,5 +294,80 @@
   form.addEventListener("submit", (e) => {
     e.preventDefault();
     askCopilot(input ? input.value : "");
-  });
+
+  async function loadLeadCopilotHistory(requestId) {
+    const listEl = document.getElementById("copilot-history-list");
+    if (!listEl || !requestId) return;
+    listEl.textContent = "Chargement de l'historique...";
+    try {
+      const res = await fetch(`/copilot/history/${requestId}?limit=12`);
+      if (!res.ok) throw new Error("HTTP " + res.status);
+      const data = await res.json();
+      const msgs = Array.isArray(data.messages) ? data.messages : [];
+      const assistants = msgs.filter((m) => m.role === "assistant");
+      listEl.replaceChildren();
+      if (!assistants.length) {
+        const empty = document.createElement("p");
+        empty.textContent = "Aucun échange enregistré pour ce prospect.";
+        listEl.appendChild(empty);
+        return;
+      }
+      assistants.slice().reverse().forEach((m) => {
+        const card = document.createElement("div");
+        card.style.cssText = "border:1px solid #e2e6f0;border-radius:8px;padding:12px;margin-bottom:10px;background:#fff";
+
+        const head = document.createElement("div");
+        head.style.cssText = "display:flex;justify-content:space-between;font-size:12px;color:#515b70;margin-bottom:6px";
+        head.textContent = `${m.kind === "draft" ? "Brouillon / relance" : "Analyse"} · ${m.created_at || ""}`;
+
+        const bodyEl = document.createElement("div");
+        bodyEl.className = "email";
+        const isDraft = m.kind === "draft" || (typeof isEmailDraft === "function" && isEmailDraft(m.content || "", m.kind || ""));
+        const payload = (isDraft && typeof formatEmailWithSignature === "function")
+          ? formatEmailWithSignature(m.content || "")
+          : (m.content || "");
+        bodyEl.textContent = payload;
+
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "copilot-mini-btn";
+        btn.style.marginTop = "8px";
+        btn.textContent = "Copier";
+        btn.addEventListener("click", () => {
+          if (typeof copyText === "function") copyText(payload, "Historique copié");
+        });
+
+        card.append(head, bodyEl, btn);
+        listEl.appendChild(card);
+      });
+    } catch {
+      listEl.textContent = "Impossible de charger l'historique Copilot.";
+    }
+  }
+
+  const detailsSection = document.getElementById("details");
+  const refreshHistBtn = document.getElementById("copilot-history-refresh");
+  if (refreshHistBtn) {
+    refreshHistBtn.addEventListener("click", () => {
+      if (typeof selectedRequestId !== "undefined" && selectedRequestId) {
+        loadLeadCopilotHistory(selectedRequestId);
+      }
+    });
+  }
+  if (detailsSection) {
+    let lastLoadedId = null;
+    const obs = new MutationObserver(() => {
+      const visible = getComputedStyle(detailsSection).display !== "none";
+      const curId = (typeof selectedRequestId !== "undefined") ? selectedRequestId : null;
+      if (visible && curId && curId !== lastLoadedId) {
+        lastLoadedId = curId;
+        loadLeadCopilotHistory(curId);
+      } else if (!visible) {
+        lastLoadedId = null;
+      }
+    });
+    obs.observe(detailsSection, { attributes: true, attributeFilter: ["style", "class"] });
+  }
+});
 })();
+
