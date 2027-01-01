@@ -14,6 +14,22 @@
   if (!fab || !drawer || !form) return;
 
   const history = [];
+  const SIGNATURE = "\n\nCordialement,\nVirginia Léothicia Ralantoarison\nSmartLead AI Pro";
+
+  function isEmailDraft(text = "", kind = "") {
+    if (kind === "draft") return true;
+    if (!text || /^Erreur\s*:/i.test(text.trim())) return false;
+    const hasEmailMarkers = /(^|\n)\s*(objet\s*:|bonjour\s+[a-zà-ÿ]+|madame,?\s*monsieur|cordialement)/i.test(text);
+    const isAnalytics = /(meilleurs prospects|pipeline|score\s*:|source:\s*ollama)/i.test(text);
+    return hasEmailMarkers && !isAnalytics;
+  }
+
+  function formatEmailWithSignature(text = "") {
+    const cleaned = text
+      .replace(/(?:\n\s*)?(?:\[Votre Nom\]|Cordialement,)[\s\S]*$/i, "")
+      .trimEnd();
+    return cleaned.includes("Virginia Léothicia Ralantoarison") ? text : `${cleaned}${SIGNATURE}`;
+  }
 
   function syncFocusButton() {
     if (typeof selectedRequestId !== "undefined" && selectedRequestId) {
@@ -82,8 +98,6 @@
     }
   }
 
-  const SIGNATURE = "\n\nCordialement,\nVirginia Léothicia Ralantoarison\nSmartLead AI Pro";
-
   async function copyText(text, label = "Copié") {
     try {
       await navigator.clipboard.writeText(text);
@@ -93,11 +107,30 @@
     }
   }
 
-  function appendMessage(role, text, meta = null, refs = []) {
+  function showTypingIndicator() {
+    removeTypingIndicator();
+    const typing = document.createElement("div");
+    typing.id = "copilotTyping";
+    typing.className = "copilot-msg assistant copilot-typing";
+    typing.textContent = "Copilot rédige la réponse…";
+    messagesEl.appendChild(typing);
+    messagesEl.scrollTop = messagesEl.scrollHeight;
+  }
+
+  function removeTypingIndicator() {
+    const typing = document.getElementById("copilotTyping");
+    if (typing) typing.remove();
+  }
+
+  function appendMessage(role, text, meta = null, refs = [], kind = "") {
     const wrap = document.createElement("div");
     wrap.className = `copilot-msg ${role}`;
+
+    const attachSig = role === "assistant" && isEmailDraft(text, kind);
+    const finalText = attachSig ? formatEmailWithSignature(text) : text;
+
     const body = document.createElement("div");
-    body.textContent = text;
+    body.textContent = finalText;
     wrap.appendChild(body);
 
     if (role === "assistant") {
@@ -106,7 +139,7 @@
       copyBtn.className = "copilot-mini-btn";
       copyBtn.style.marginTop = "8px";
       copyBtn.textContent = "Copier la réponse";
-      copyBtn.addEventListener("click", () => copyText(text.replace(/\[Votre Nom\][\s\S]*$/m, "").trimEnd() + SIGNATURE, "Réponse copiée"));
+      copyBtn.addEventListener("click", () => copyText(finalText, "Réponse copiée"));
       wrap.appendChild(copyBtn);
     }
 
@@ -126,6 +159,7 @@
         card.style.flexDirection = "column";
         card.style.alignItems = "stretch";
         const money = typeof formatEUR === "function" ? formatEUR(lead.deal_value) : `${lead.deal_value ?? 0} €`;
+        const draftLabel = lead.sales_status === "gagne" ? "Suivi post-signature" : "Brouillon relance";
         card.innerHTML = `
           <div style="display:flex;justify-content:space-between;align-items:center;cursor:pointer">
             <div>
@@ -140,7 +174,7 @@
           <div class="copilot-ref-actions">
             <button type="button" class="copilot-mini-btn" data-act="contacte">Marquer contacté</button>
             <button type="button" class="copilot-mini-btn" data-act="negociation">Passer négociation</button>
-            <button type="button" class="copilot-mini-btn" data-draft="1">Brouillon relance</button>
+            <button type="button" class="copilot-mini-btn" data-draft="1">${escapeHTML(draftLabel)}</button>
           </div>
         `;
         card.firstElementChild.addEventListener("click", () => {
@@ -159,9 +193,11 @@
         if (draftBtn) {
           draftBtn.addEventListener("click", (ev) => {
             ev.stopPropagation();
-            askCopilot(
-              `Rédige un email de relance court, professionnel et personnalisé pour le prospect #${lead.request_id} (${lead.name}, ${lead.company}) avec un appel à l'action clair.`
-            );
+            const prompt =
+              lead.sales_status === "gagne"
+                ? `Rédige un email de suivi post-signature court et professionnel pour le prospect #${lead.request_id} (${lead.name}, ${lead.company}) avec un appel à l'action clair.`
+                : `Rédige un email de relance court, professionnel et personnalisé pour le prospect #${lead.request_id} (${lead.name}, ${lead.company}) avec un appel à l'action clair.`;
+            askCopilot(prompt, "draft");
           });
         }
         refsWrap.appendChild(card);
@@ -173,14 +209,17 @@
     messagesEl.scrollTop = messagesEl.scrollHeight;
   }
 
-  async function askCopilot(question) {
+  async function askCopilot(question, forcedKind = "") {
     const q = question.trim();
     if (!q) return;
+
+    const kind = forcedKind || (/email de relance|suivi post-signature|brouillon|relance/i.test(q) ? "draft" : "chat");
 
     appendMessage("user", q);
     if (input) input.value = "";
     if (sendBtn) sendBtn.disabled = true;
     if (statusEl) statusEl.textContent = "Analyse en cours...";
+    showTypingIndicator();
 
     try {
       const res = await fetch("/copilot/chat", {
@@ -196,9 +235,10 @@
       const data = await res.json();
       if (!res.ok) throw new Error(data.detail || "Erreur Copilot");
 
+      removeTypingIndicator();
       const answer = data.answer || "Aucune réponse générée.";
       const meta = `Source: ${data.provider || "fallback"} · ${data.latency_ms ?? 0} ms`;
-      appendMessage("assistant", answer, meta, data.referenced_leads || []);
+      appendMessage("assistant", answer, meta, data.referenced_leads || [], kind);
 
       history.push({ role: "user", content: q });
       history.push({ role: "assistant", content: answer });
@@ -206,12 +246,18 @@
       refreshContext();
       if (statusEl) statusEl.textContent = "Connecté au CRM SQLite";
     } catch (err) {
-      appendMessage("assistant", `Erreur : ${err.message}`);
+      removeTypingIndicator();
+      appendMessage("assistant", `Erreur : ${err.message}`, null, [], "error");
       if (statusEl) statusEl.textContent = "Erreur de connexion";
     } finally {
       if (sendBtn) sendBtn.disabled = false;
       if (input) input.focus();
     }
+  }
+
+  function closeDrawer() {
+    drawer.classList.remove("open");
+    drawer.setAttribute("aria-hidden", "true");
   }
 
   fab.addEventListener("click", () => {
@@ -224,16 +270,19 @@
   });
 
   if (closeBtn) {
-    closeBtn.addEventListener("click", () => {
-      drawer.classList.remove("open");
-      drawer.setAttribute("aria-hidden", "true");
-    });
+    closeBtn.addEventListener("click", closeDrawer);
   }
+
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && drawer.classList.contains("open")) {
+      closeDrawer();
+    }
+  });
 
   if (analyzeLeadBtn) {
     analyzeLeadBtn.addEventListener("click", () => {
       if (typeof selectedRequestId === "undefined" || !selectedRequestId) return;
-      askCopilot(`Analyse le prospect #${selectedRequestId} : risques, objections probables et prochaine action concrète.`);
+      askCopilot(`Analyse le prospect #${selectedRequestId} : risques, objections probables et prochaine action concrète.`, "chat");
     });
   }
 
@@ -246,6 +295,3 @@
     askCopilot(input ? input.value : "");
   });
 })();
-
-
-

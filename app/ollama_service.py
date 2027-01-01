@@ -6,7 +6,7 @@ from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
 OLLAMA_BASE_URL = os.getenv("OLLAMA_BASE_URL", "http://localhost:11434").rstrip("/")
-OLLAMA_MODEL = os.getenv("OLLAMA_MODEL", "qwen2.5:7b")
+OLLAMA_MODEL = os.getenv("OLLAMA_MODEL", "llama3.2:latest")
 OLLAMA_TIMEOUT_SECONDS = float(os.getenv("OLLAMA_TIMEOUT_SECONDS", "60"))
 
 
@@ -67,7 +67,7 @@ def generate_copilot_reply(
         "stream": False,
         "options": {
             "temperature": 0.2,
-            "num_predict": 500,
+            "num_predict": 300,
         },
     }
 
@@ -111,3 +111,4 @@ def generate_copilot_reply(
             "latency_ms": latency_ms,
             "error": str(exc),
         }
+

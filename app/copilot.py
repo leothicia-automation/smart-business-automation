@@ -42,7 +42,7 @@ class CopilotChatRequest(BaseModel):
 
 @router.get("/health")
 def copilot_health() -> dict[str, Any]:
-    model = os.getenv("OLLAMA_MODEL", "qwen2.5:7b")
+    model = os.getenv("OLLAMA_MODEL", "llama3.2:latest")
     base_url = os.getenv("OLLAMA_URL", "http://127.0.0.1:11434")
     try:
         req = Request(f"{base_url.rstrip('/')}/api/tags", method="GET")
