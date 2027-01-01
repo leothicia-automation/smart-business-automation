@@ -322,7 +322,7 @@
       const data = await res.json();
       const msgs = Array.isArray(data.messages) ? data.messages : [];
 
-      const titleEl = blockEl ? blockEl.querySelector("h3") : null;
+      const titleEl = blockEl ? (blockEl.querySelector("#copilot-history-title") || blockEl.querySelector("h3")) : null;
       const turns = [];
       let pendingUser = null;
       for (const m of msgs) {
@@ -382,13 +382,23 @@
         if (t.user) {
           const userBubble = document.createElement("div");
           userBubble.className = "copilot-bubble-user";
-          userBubble.textContent = t.user.content || "";
+          const qLbl = document.createElement("div");
+          qLbl.className = "copilot-q-label";
+          qLbl.textContent = "Demande";
+          const qTxt = document.createElement("div");
+          qTxt.textContent = t.user.content || "";
+          userBubble.append(qLbl, qTxt);
           turnEl.appendChild(userBubble);
         }
 
         if (t.assistant) {
           const aiBubble = document.createElement("div");
           aiBubble.className = "copilot-bubble-ai";
+
+          const aLbl = document.createElement("div");
+          aLbl.className = "copilot-a-label";
+          aLbl.textContent = isDraft ? "Brouillon email" : "Réponse";
+          aiBubble.appendChild(aLbl);
 
           const textEl = document.createElement("div");
           textEl.className = "email";
@@ -407,8 +417,7 @@
           modelInfo.textContent = `ID #${t.assistant.id}`;
 
           const actionsRow = document.createElement("div");
-          actionsRow.style.display = "flex";
-          actionsRow.style.gap = "6px";
+          actionsRow.className = "copilot-turn-actions";
 
           if (t.user && t.user.content) {
             const regenBtn = document.createElement("button");
