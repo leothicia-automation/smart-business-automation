@@ -77,6 +77,15 @@ th{background:#fafbfe;color:var(--muted)}tr.prospect{cursor:pointer}tr.prospect:
 @media(max-width:850px){.stats{grid-template-columns:repeat(2,1fr)}.detail-grid{grid-template-columns:1fr}.filters{grid-template-columns:1fr 1fr}.btn-reset{grid-column:1/-1}}
 @media(max-width:600px){.performance-grid{grid-template-columns:1fr 1fr}.chart-row{grid-template-columns:100px 1fr 30px;gap:7px}.value-editor{grid-template-columns:1fr}}
 @media(max-width:550px){.heading{align-items:flex-start;flex-direction:column}.stats{grid-template-columns:1fr 1fr}main{padding:0 12px}header{padding:18px;gap:10px}.filters{grid-template-columns:1fr}.btn-reset{grid-column:auto}.view-switch{flex-wrap:wrap}.performance-value{font-size:19px}}
+
+/* COPILOT HISTORY CLEAN */
+#copilot-history-list{display:flex;flex-direction:column;gap:12px;max-height:420px;overflow-y:auto;padding-right:4px}
+.copilot-turn{border:1px solid #e2e6f0;border-radius:10px;padding:12px 14px;background:#fff;display:flex;flex-direction:column;gap:8px}
+.copilot-turn-meta{display:flex;justify-content:space-between;align-items:center;font-size:12px;color:#515b70}
+.copilot-turn-q{background:#f3f5fa;border-left:3px solid #4f46e5;padding:8px 10px;border-radius:6px;font-size:13px;color:#1e2433}
+.copilot-turn-a{padding:2px 0;font-size:13px;line-height:1.6;color:#171a35}
+.copilot-turn-actions{display:flex;justify-content:flex-end}
+
 </style>
 <style id="copilot-theme">
 .copilot-fab{position:fixed;right:24px;bottom:24px;z-index:9999;display:inline-flex;align-items:center;gap:8px;padding:12px 18px;border-radius:999px;border:1px solid rgba(101,88,232,.25);background:linear-gradient(135deg,var(--dark) 0%,var(--primary) 100%);color:#fff;font-size:13px;font-weight:700;cursor:pointer;box-shadow:0 10px 25px rgba(23,26,53,.24);transition:transform .18s ease,box-shadow .18s ease}

@@ -300,46 +300,77 @@
     if (!listEl || !requestId) return;
     listEl.textContent = "Chargement de l'historique...";
     try {
-      const res = await fetch(`/copilot/history/${requestId}?limit=12`);
+      const res = await fetch(`/copilot/history/${requestId}?limit=20`);
       if (!res.ok) throw new Error("HTTP " + res.status);
       const data = await res.json();
       const msgs = Array.isArray(data.messages) ? data.messages : [];
-      const assistants = msgs.filter((m) => m.role === "assistant");
       listEl.replaceChildren();
-      if (!assistants.length) {
+      if (!msgs.length) {
         const empty = document.createElement("p");
         empty.textContent = "Aucun échange enregistré pour ce prospect.";
         listEl.appendChild(empty);
         return;
       }
-      assistants.slice().reverse().forEach((m) => {
+
+      // Regroupe en paires (demande -> réponse) dans l'ordre chronologique : récent en bas
+      const turns = [];
+      let pendingUser = null;
+      for (const m of msgs) {
+        if (m.role === "user") {
+          pendingUser = m;
+        } else if (m.role === "assistant") {
+          turns.push({ user: pendingUser, assistant: m });
+          pendingUser = null;
+        }
+      }
+      if (pendingUser) turns.push({ user: pendingUser, assistant: null });
+
+      for (const t of turns) {
         const card = document.createElement("div");
-        card.style.cssText = "border:1px solid #e2e6f0;border-radius:8px;padding:12px;margin-bottom:10px;background:#fff";
+        card.className = "copilot-turn";
 
-        const head = document.createElement("div");
-        head.style.cssText = "display:flex;justify-content:space-between;font-size:12px;color:#515b70;margin-bottom:6px";
-        head.textContent = `${m.kind === "draft" ? "Brouillon / relance" : "Analyse"} · ${m.created_at || ""}`;
+        const refMsg = t.assistant || t.user;
+        const meta = document.createElement("div");
+        meta.className = "copilot-turn-meta";
+        const kindLabel = refMsg.kind === "draft" ? "Brouillon / relance" : "Analyse";
+        const providerLabel = refMsg.provider ? ` · ${refMsg.provider}` : "";
+        meta.textContent = `${kindLabel}${providerLabel} · ${refMsg.created_at || ""}`;
+        card.appendChild(meta);
 
-        const bodyEl = document.createElement("div");
-        bodyEl.className = "email";
-        const isDraft = m.kind === "draft" || (typeof isEmailDraft === "function" && isEmailDraft(m.content || "", m.kind || ""));
-        const payload = (isDraft && typeof formatEmailWithSignature === "function")
-          ? formatEmailWithSignature(m.content || "")
-          : (m.content || "");
-        bodyEl.textContent = payload;
+        if (t.user) {
+          const qEl = document.createElement("div");
+          qEl.className = "copilot-turn-q";
+          qEl.textContent = `Demande : ${t.user.content || ""}`;
+          card.appendChild(qEl);
+        }
 
-        const btn = document.createElement("button");
-        btn.type = "button";
-        btn.className = "copilot-mini-btn";
-        btn.style.marginTop = "8px";
-        btn.textContent = "Copier";
-        btn.addEventListener("click", () => {
-          if (typeof copyText === "function") copyText(payload, "Historique copié");
-        });
+        if (t.assistant) {
+          const aEl = document.createElement("div");
+          aEl.className = "copilot-turn-a email";
+          const isDraft = t.assistant.kind === "draft" || (typeof isEmailDraft === "function" && isEmailDraft(t.assistant.content || "", t.assistant.kind || ""));
+          const payload = (isDraft && typeof formatEmailWithSignature === "function")
+            ? formatEmailWithSignature(t.assistant.content || "")
+            : (t.assistant.content || "");
+          aEl.textContent = payload;
+          card.appendChild(aEl);
 
-        card.append(head, bodyEl, btn);
+          const actions = document.createElement("div");
+          actions.className = "copilot-turn-actions";
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "copilot-mini-btn";
+          btn.textContent = "Copier";
+          btn.addEventListener("click", () => {
+            if (typeof copyText === "function") copyText(payload, "Réponse copiée");
+          });
+          actions.appendChild(btn);
+          card.appendChild(actions);
+        }
+
         listEl.appendChild(card);
-      });
+      }
+
+      listEl.scrollTop = listEl.scrollHeight;
     } catch {
       listEl.textContent = "Impossible de charger l'historique Copilot.";
     }
