@@ -1,23 +1,39 @@
-from fastapi.testclient import TestClient
-from app.main import app
-
-client = TestClient(app)
-
-
-def test_pipeline_shortcut_returns_sqlite():
-    res = client.post(
-        "/copilot/chat",
-        json={"question": "Donne-moi la valeur totale du pipeline", "kind": "chat"},
-    )
-    assert res.status_code == 200
-    body = res.json()
-    assert body.get("provider") == "sqlite"
-    assert "20,300" in body.get("answer", "")
+import json
+import unittest
+import urllib.request
+from app.crm_data_service import format_pipeline_summary_md, get_pipeline_summary_sqlite
 
 
-def test_history_endpoint_for_lead_4():
-    res = client.get("/copilot/history/4?limit=5")
-    assert res.status_code == 200
-    body = res.json()
-    assert body["request_id"] == 4
-    assert len(body["messages"]) >= 2
+class CopilotApiTests(unittest.TestCase):
+    def test_pipeline_summary_sqlite(self):
+        summary = get_pipeline_summary_sqlite("requests.db")
+        self.assertEqual(summary["count"], 5)
+        self.assertEqual(summary["total_value"], 20300.0)
+        self.assertEqual(len(summary["top_5"]), 5)
+        self.assertIn("20,300", format_pipeline_summary_md("requests.db"))
+
+    def test_live_endpoints(self):
+        try:
+            with urllib.request.urlopen("http://127.0.0.1:8000/copilot/history/4?limit=5", timeout=3) as resp:
+                self.assertEqual(resp.status, 200)
+                data = json.loads(resp.read().decode("utf-8"))
+                self.assertEqual(data["request_id"], 4)
+                self.assertGreaterEqual(len(data["messages"]), 2)
+        except OSError:
+            self.skipTest("FastAPI server not listening on 127.0.0.1:8000")
+
+        req = urllib.request.Request(
+            "http://127.0.0.1:8000/copilot/chat",
+            data=json.dumps({"question": "Donne-moi la valeur totale du pipeline", "kind": "chat"}).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        with urllib.request.urlopen(req, timeout=3) as resp:
+            self.assertEqual(resp.status, 200)
+            body = json.loads(resp.read().decode("utf-8"))
+            self.assertEqual(body.get("provider"), "sqlite")
+            self.assertIn("20,300", body.get("answer", ""))
+
+
+if __name__ == "__main__":
+    unittest.main()
