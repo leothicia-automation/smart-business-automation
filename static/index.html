@@ -1,4 +1,3 @@
-
 <!DOCTYPE html>
 <html lang="fr">
 <head>
@@ -251,6 +250,11 @@
         </div>
         <p><strong id="email-subject"></strong></p>
         <p class="email" id="email-body"></p>
+        <div class="actions" style="margin-top:12px">
+          <button id="send-draft-button" class="btn-primary" type="button"
+            onclick="sendValidatedDraft()">Valider &amp; Envoyer</button>
+          <div id="send-message" class="message"></div>
+        </div>
       </div>
     </div>
 

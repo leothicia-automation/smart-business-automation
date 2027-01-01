@@ -493,3 +493,51 @@ document.addEventListener("keydown",event=>{
 });
 
 loadData();
+async function sendValidatedDraft() {
+  const requestId = (typeof selectedRequestId !== "undefined" && selectedRequestId !== null)
+    ? Number(selectedRequestId)
+    : null;
+  const button = document.getElementById("send-draft-button");
+  const statusBox = document.getElementById("send-message");
+  const subjectEl = document.getElementById("email-subject");
+  const bodyEl = document.getElementById("email-body");
+
+  if (requestId === null || Number.isNaN(requestId)) {
+    if (statusBox) statusBox.textContent = "Sélectionne d'abord un prospect.";
+    return;
+  }
+
+  const payload = {
+    subject: subjectEl ? subjectEl.textContent.trim() : "",
+    body: bodyEl ? bodyEl.textContent.trim() : "",
+    target_sales_status: "contacte"
+  };
+
+  if (button) button.disabled = true;
+  if (statusBox) statusBox.textContent = "Envoi en cours...";
+
+  try {
+    const res = await fetch(`/qualifications/${requestId}/send-draft`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload)
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      throw new Error(data.detail || data.message || "Échec de l'envoi.");
+    }
+    if (statusBox) {
+      statusBox.textContent = data.message || `Envoyé (${data.delivery_mode || "ok"})`;
+    }
+    if (typeof loadRecords === "function") {
+      await loadRecords(false);
+    }
+    if (typeof showDetailsById === "function") {
+      await showDetailsById(requestId, false);
+    }
+  } catch (err) {
+    if (statusBox) statusBox.textContent = `Erreur : ${err.message}`;
+  } finally {
+    if (button) button.disabled = false;
+  }
+}
