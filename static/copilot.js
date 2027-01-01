@@ -310,10 +310,48 @@
     askCopilot(input ? input.value : "");
   });
 
+  let activeHistoryFilter = "all";
+
+  function ensureHistoryFilterBar(blockEl, listEl, requestId) {
+    if (!blockEl || !listEl) return;
+    let bar = blockEl.querySelector(".copilot-filter-bar");
+    if (!bar) {
+      bar = document.createElement("div");
+      bar.className = "copilot-filter-bar";
+      const defs = [
+        ["all", "Tout"],
+        ["draft", "Brouillons"],
+        ["analysis", "Analyses"],
+        ["sqlite", "SQLite"],
+      ];
+      for (const [key, label] of defs) {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "copilot-filter-btn" + (key === activeHistoryFilter ? " is-active" : "");
+        btn.dataset.filter = key;
+        btn.textContent = label;
+        btn.addEventListener("click", () => {
+          activeHistoryFilter = key;
+          bar.querySelectorAll(".copilot-filter-btn").forEach((b) => {
+            b.classList.toggle("is-active", b.dataset.filter === key);
+          });
+          loadLeadCopilotHistory(requestId);
+        });
+        bar.appendChild(btn);
+      }
+      listEl.parentNode.insertBefore(bar, listEl);
+    } else {
+      bar.querySelectorAll(".copilot-filter-btn").forEach((b) => {
+        b.classList.toggle("is-active", b.dataset.filter === activeHistoryFilter);
+      });
+    }
+  }
+
   async function loadLeadCopilotHistory(requestId) {
     const listEl = document.getElementById("copilot-history-list");
     const blockEl = document.getElementById("copilot-history-block");
     if (!listEl || !requestId) return;
+    ensureHistoryFilterBar(blockEl, listEl, requestId);
 
     listEl.innerHTML = '<p class="copilot-empty">Chargement de l\'historique…</p>';
     try {
@@ -348,7 +386,28 @@
         return;
       }
 
-      for (const t of turns) {
+      const filteredTurns = turns.filter((t) => {
+        const ref = t.assistant || t.user;
+        if (!ref) return false;
+        if (activeHistoryFilter === "draft") return ref.kind === "draft";
+        if (activeHistoryFilter === "analysis") return ref.kind !== "draft";
+        if (activeHistoryFilter === "sqlite") return (ref.provider || "").toLowerCase() === "sqlite";
+        return true;
+      });
+      if (titleEl) {
+        titleEl.textContent = `HISTORIQUE AI SALES COPILOT (${filteredTurns.length}/${turns.length})`;
+      }
+      if (!filteredTurns.length) {
+        const empty = document.createElement("p");
+        empty.className = "copilot-empty";
+        empty.textContent = "Aucun échange pour ce filtre.";
+        listEl.appendChild(empty);
+        return;
+      }
+
+      for (let idx = 0; idx < filteredTurns.length; idx++) {
+        const t = filteredTurns[idx];
+        const isLastTurn = idx === filteredTurns.length - 1;
         const refMsg = t.assistant || t.user;
         const turnEl = document.createElement("article");
         turnEl.className = "copilot-turn";
@@ -406,8 +465,24 @@
           const payload = (draftCheck && typeof formatEmailWithSignature === "function")
             ? formatEmailWithSignature(t.assistant.content || "")
             : (t.assistant.content || "");
-          textEl.textContent = payload;
+          const shouldCollapse = !isLastTurn && payload.length > 260;
+          const shortPayload = shouldCollapse ? payload.slice(0, 260).trimEnd() + "…" : payload;
+          textEl.textContent = shortPayload;
           aiBubble.appendChild(textEl);
+
+          if (shouldCollapse) {
+            let expanded = false;
+            const toggleBtn = document.createElement("button");
+            toggleBtn.type = "button";
+            toggleBtn.className = "copilot-toggle-btn";
+            toggleBtn.textContent = "Voir tout";
+            toggleBtn.addEventListener("click", () => {
+              expanded = !expanded;
+              textEl.textContent = expanded ? payload : shortPayload;
+              toggleBtn.textContent = expanded ? "Réduire" : "Voir tout";
+            });
+            aiBubble.appendChild(toggleBtn);
+          }
 
           const footer = document.createElement("div");
           footer.className = "copilot-turn-footer";
