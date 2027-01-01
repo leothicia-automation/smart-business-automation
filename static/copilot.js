@@ -228,6 +228,7 @@
         body: JSON.stringify({
           question: q,
           request_id: (typeof selectedRequestId !== "undefined" && selectedRequestId) ? selectedRequestId : null,
+          kind,
           history: history.slice(-8),
           limit: 15,
         }),
