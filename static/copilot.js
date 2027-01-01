@@ -80,12 +80,20 @@
     }
   }
 
-  async function quickCopilotStatus(requestId, newStatus) {
+  async function quickCopilotStatus(requestId, newStatus, sourceBtn = null) {
+    if (sourceBtn) {
+      sourceBtn.classList.add("is-loading");
+      sourceBtn.disabled = true;
+    }
     try {
-      await api(`/qualifications/${requestId}/sales-status`, {
+      const res = await fetch(`/qualifications/${requestId}/sales-status`, {
         method: "PATCH",
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ sales_status: newStatus }),
       });
+      const payload = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(payload.detail || payload.message || `Erreur API ${res.status}`);
+
       if (typeof getRecord === "function") {
         const rec = getRecord(requestId);
         if (rec) rec.sales_status = newStatus;
@@ -99,6 +107,11 @@
       }
     } catch (err) {
       if (typeof toast === "function") toast(err.message, "error");
+    } finally {
+      if (sourceBtn) {
+        sourceBtn.classList.remove("is-loading");
+        sourceBtn.disabled = false;
+      }
     }
   }
 
@@ -126,9 +139,16 @@
     if (typing) typing.remove();
   }
 
-  function appendMessage(role, text, meta = null, refs = [], kind = "") {
+  function appendMessage(role, text, meta = null, refs = [], kind = "", telemetry = null) {
     const wrap = document.createElement("div");
     wrap.className = `copilot-msg ${role}`;
+
+    if (role === "assistant" && telemetry) {
+      if (telemetry.provider) wrap.dataset.provider = String(telemetry.provider);
+      if (telemetry.latencyMs !== undefined && telemetry.latencyMs !== null) {
+        wrap.dataset.latencyMs = String(telemetry.latencyMs);
+      }
+    }
 
     const attachSig = role === "assistant" && isEmailDraft(text, kind);
     const finalText = attachSig ? formatEmailWithSignature(text) : text;
@@ -188,9 +208,10 @@
           syncFocusButton();
         });
         card.querySelectorAll("[data-act]").forEach((btn) => {
+          if (btn.dataset.act === lead.sales_status) btn.classList.add("is-done");
           btn.addEventListener("click", (ev) => {
             ev.stopPropagation();
-            quickCopilotStatus(Number(lead.request_id), btn.dataset.act);
+            quickCopilotStatus(Number(lead.request_id), btn.dataset.act, btn);
           });
         });
         const draftBtn = card.querySelector("[data-draft]");
@@ -249,8 +270,10 @@
 
       removeTypingIndicator();
       const answer = data.answer || "Aucune réponse générée.";
-      const meta = `Source: ${data.provider || "fallback"} · ${data.latency_ms ?? 0} ms`;
-      appendMessage("assistant", answer, meta, data.referenced_leads || [], kind);
+      const provider = data.provider || "fallback";
+      const latencyMs = data.latency_ms ?? 0;
+      const meta = `Source: ${provider} · ${latencyMs} ms`;
+      appendMessage("assistant", answer, meta, data.referenced_leads || [], kind, { provider, latencyMs });
 
       leadHist.push({ role: "user", content: q });
       leadHist.push({ role: "assistant", content: answer });
@@ -262,7 +285,7 @@
       if (statusEl) statusEl.textContent = "Connecté au CRM SQLite";
     } catch (err) {
       removeTypingIndicator();
-      appendMessage("assistant", `Erreur : ${err.message}`, null, [], "error");
+      appendMessage("assistant", `Erreur : ${err.message}`, null, [], "error", { provider: "error", latencyMs: 0 });
       if (statusEl) statusEl.textContent = "Erreur de connexion";
     } finally {
       if (sendBtn) sendBtn.disabled = false;

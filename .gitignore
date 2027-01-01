@@ -27,3 +27,7 @@ Thumbs.db
 requests.db-wal
 requests.db-shm
 requests.db-journal
+
+*.db.bak*
+*.db-wal
+*.db-shm

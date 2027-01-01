@@ -1,3 +1,4 @@
+from datetime import datetime, timedelta, timezone
 import json
 import os
 import sqlite3
@@ -30,7 +31,7 @@ DEAL_CURRENCY_SYMBOL = os.getenv("DEAL_CURRENCY_SYMBOL", "€")
 app = FastAPI(
     title="SmartLead AI Pro",
     description="Plateforme intelligente de qualification et de suivi commercial B2B",
-    version="1.3.2",
+    version="1.4.0",
 )
 
 
@@ -119,6 +120,20 @@ def init_db():
         if "comment" not in existing_sales_cols:
             db.execute("ALTER TABLE sales_history ADD COLUMN comment TEXT")
 
+        db.execute("""
+            CREATE TABLE IF NOT EXISTS follow_ups (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                request_id INTEGER NOT NULL,
+                due_at DATETIME NOT NULL,
+                channel TEXT NOT NULL DEFAULT 'email',
+                note TEXT,
+                status TEXT NOT NULL DEFAULT 'pending',
+                created_at DATETIME DEFAULT (datetime('now', '+3 hours')),
+                completed_at DATETIME,
+                FOREIGN KEY (request_id) REFERENCES requests(id)
+            )
+        """)
+
         db.execute(
             "CREATE INDEX IF NOT EXISTS idx_qualifications_request_id ON qualifications(request_id, id DESC)"
         )
@@ -127,6 +142,12 @@ def init_db():
         )
         db.execute(
             "CREATE INDEX IF NOT EXISTS idx_sales_history_request_id ON sales_history(request_id, id DESC)"
+        )
+        db.execute(
+            "CREATE INDEX IF NOT EXISTS idx_follow_ups_due_status ON follow_ups(status, due_at)"
+        )
+        db.execute(
+            "CREATE INDEX IF NOT EXISTS idx_follow_ups_request_id ON follow_ups(request_id, id DESC)"
         )
         db.commit()
 
@@ -167,6 +188,13 @@ class DealValueDecision(BaseModel):
     deal_value: float = Field(ge=0, le=1000000000000)
 
 
+class FollowUpCreate(BaseModel):
+    request_id: int = Field(gt=0)
+    days_offset: int = Field(default=3, ge=0, le=90)
+    channel: Literal["email", "call", "linkedin", "whatsapp"] = "email"
+    note: str | None = Field(default=None, max_length=1000)
+
+
 # --------------------------------------------------
 # OUTILS
 # --------------------------------------------------
@@ -191,6 +219,12 @@ def get_prospect(db: sqlite3.Connection, request_id: int, must_be_qualified: boo
             )
 
     return prospect
+
+
+def eat_now_str(days_offset: int = 0) -> str:
+    eat_tz = timezone(timedelta(hours=3))
+    target = datetime.now(eat_tz) + timedelta(days=days_offset)
+    return target.strftime("%Y-%m-%d %H:%M:%S")
 
 
 # --------------------------------------------------
@@ -508,6 +542,178 @@ def get_sales_history(request_id: int):
 
 
 # --------------------------------------------------
+# RELANCES PLANIFIÉES
+# --------------------------------------------------
+
+@app.post("/follow-ups", status_code=201)
+def create_follow_up(payload: FollowUpCreate):
+    with closing(get_db()) as db:
+        lead = get_prospect(db, payload.request_id, must_be_qualified=False)
+
+        duplicates = db.execute(
+            """
+            SELECT id, sales_status
+            FROM requests
+            WHERE lower(email) = lower(?) AND id != ?
+            ORDER BY id ASC
+            """,
+            (lead["email"], lead["id"]),
+        ).fetchall()
+
+        existing = db.execute(
+            """
+            SELECT id, due_at
+            FROM follow_ups
+            WHERE request_id = ? AND status = 'pending'
+            ORDER BY id DESC
+            LIMIT 1
+            """,
+            (payload.request_id,),
+        ).fetchone()
+        if existing:
+            raise HTTPException(
+                status_code=409,
+                detail=f"Une relance est déjà planifiée (#{existing['id']} pour le {existing['due_at']}).",
+            )
+
+        due_at = eat_now_str(payload.days_offset)
+        cursor = db.execute(
+            """
+            INSERT INTO follow_ups (request_id, due_at, channel, note)
+            VALUES (?, ?, ?, ?)
+            """,
+            (payload.request_id, due_at, payload.channel, payload.note),
+        )
+        db.commit()
+        follow_up_id = cursor.lastrowid
+
+    return {
+        "status": "scheduled",
+        "id": follow_up_id,
+        "request_id": payload.request_id,
+        "due_at": due_at,
+        "channel": payload.channel,
+        "note": payload.note,
+        "follow_up_status": "pending",
+        "duplicate_lead_ids": [row["id"] for row in duplicates],
+    }
+
+
+@app.get("/follow-ups")
+def list_follow_ups(status: Literal["pending", "done", "all"] = "pending"):
+    query = """
+        SELECT
+            f.id,
+            f.request_id,
+            f.due_at,
+            f.channel,
+            f.note,
+            f.status,
+            f.created_at,
+            f.completed_at,
+            r.name,
+            r.email,
+            r.company,
+            r.sales_status,
+            r.deal_value
+        FROM follow_ups f
+        JOIN requests r ON r.id = f.request_id
+    """
+    params: list[Any] = []
+    if status != "all":
+        query += " WHERE f.status = ?"
+        params.append(status)
+    query += " ORDER BY f.due_at ASC, f.id DESC"
+
+    with closing(get_db()) as db:
+        rows = db.execute(query, params).fetchall()
+
+    return {
+        "total": len(rows),
+        "currency": DEAL_CURRENCY,
+        "currency_symbol": DEAL_CURRENCY_SYMBOL,
+        "follow_ups": [dict(row) for row in rows],
+    }
+
+
+@app.get("/follow-ups/due")
+def list_due_follow_ups():
+    now_eat = eat_now_str(0)
+    with closing(get_db()) as db:
+        rows = db.execute(
+            """
+            SELECT
+                f.id,
+                f.request_id,
+                f.due_at,
+                f.channel,
+                f.note,
+                f.status,
+                f.created_at,
+                r.name,
+                r.email,
+                r.company,
+                r.sales_status,
+                r.deal_value
+            FROM follow_ups f
+            JOIN requests r ON r.id = f.request_id
+            WHERE f.status = 'pending'
+              AND f.due_at <= ?
+            ORDER BY f.due_at ASC, f.id DESC
+            """,
+            (now_eat,),
+        ).fetchall()
+
+    return {
+        "total": len(rows),
+        "as_of": now_eat,
+        "currency": DEAL_CURRENCY,
+        "currency_symbol": DEAL_CURRENCY_SYMBOL,
+        "follow_ups": [dict(row) for row in rows],
+    }
+
+
+@app.patch("/follow-ups/{follow_up_id}/done")
+def complete_follow_up(follow_up_id: int):
+    completed_at = eat_now_str(0)
+    with closing(get_db()) as db:
+        cursor = db.execute(
+            """
+            UPDATE follow_ups
+            SET status = 'done', completed_at = ?
+            WHERE id = ? AND status = 'pending'
+            """,
+            (completed_at, follow_up_id),
+        )
+        db.commit()
+
+    if cursor.rowcount == 0:
+        raise HTTPException(
+            status_code=404,
+            detail="Relance introuvable ou déjà traitée.",
+        )
+
+    return {
+        "status": "success",
+        "id": follow_up_id,
+        "follow_up_status": "done",
+        "completed_at": completed_at,
+    }
+
+
+@app.delete("/follow-ups/{follow_up_id}")
+def delete_follow_up(follow_up_id: int):
+    with closing(get_db()) as db:
+        cursor = db.execute("DELETE FROM follow_ups WHERE id = ?", (follow_up_id,))
+        db.commit()
+
+    if cursor.rowcount == 0:
+        raise HTTPException(status_code=404, detail="Relance introuvable.")
+
+    return {"status": "deleted", "id": follow_up_id}
+
+
+# --------------------------------------------------
 # ACCUEIL ET TABLEAU DE BORD
 # --------------------------------------------------
 
@@ -516,7 +722,7 @@ def home():
     return {
         "application": "SmartLead AI Pro",
         "status": "running",
-        "version": "1.3.2",
+        "version": "1.4.0",
         "currency": DEAL_CURRENCY,
         "currency_symbol": DEAL_CURRENCY_SYMBOL,
     }
