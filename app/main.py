@@ -1,4 +1,6 @@
+from csv import writer as csv_writer
 from datetime import datetime, timedelta, timezone
+from io import StringIO
 import json
 import os
 import sqlite3
@@ -7,8 +9,8 @@ from pathlib import Path
 from typing import Any, Literal
 from urllib.request import Request, urlopen
 
-from fastapi import BackgroundTasks, FastAPI, Header, HTTPException
-from fastapi.responses import FileResponse
+from fastapi import BackgroundTasks, FastAPI, Header, HTTPException, Query
+from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, EmailStr, Field
 
@@ -24,6 +26,7 @@ DB = os.getenv("SMARTLEAD_DB", str(BASE_DIR / "requests.db"))
 STATIC_DIR = Path(os.getenv("SMARTLEAD_STATIC_DIR", str(BASE_DIR / "static")))
 N8N_URL = os.getenv("N8N_URL", "http://localhost:5678/webhook/new-request")
 WEBHOOK_SECRET = os.getenv("N8N_WEBHOOK_SECRET", "")
+API_KEY = os.getenv("SMARTLEAD_API_KEY", "")
 
 DEAL_CURRENCY = os.getenv("DEAL_CURRENCY", "EUR")
 DEAL_CURRENCY_SYMBOL = os.getenv("DEAL_CURRENCY_SYMBOL", "€")
@@ -31,7 +34,7 @@ DEAL_CURRENCY_SYMBOL = os.getenv("DEAL_CURRENCY_SYMBOL", "€")
 app = FastAPI(
     title="SmartLead AI Pro",
     description="Plateforme intelligente de qualification et de suivi commercial B2B",
-    version="1.4.0",
+    version="1.5.0",
 )
 
 
@@ -169,6 +172,11 @@ class QuoteRequest(BaseModel):
     message: str = Field(min_length=10, max_length=2000)
 
 
+class WebhookLeadPayload(QuoteRequest):
+    source: str | None = Field(default="webhook", max_length=80)
+    deal_value: float | None = Field(default=None, ge=0, le=1000000000000)
+
+
 class QualificationPayload(BaseModel):
     request_id: int = Field(gt=0)
     qualification: dict[str, Any]
@@ -198,6 +206,11 @@ class FollowUpCreate(BaseModel):
 # --------------------------------------------------
 # OUTILS
 # --------------------------------------------------
+
+def verify_api_key(x_api_key: str | None):
+    if API_KEY and x_api_key != API_KEY:
+        raise HTTPException(status_code=401, detail="Clé API invalide ou manquante.")
+
 
 def get_prospect(db: sqlite3.Connection, request_id: int, must_be_qualified: bool = True):
     prospect = db.execute(
@@ -260,7 +273,7 @@ def notify_n8n(data: dict):
 
 
 # --------------------------------------------------
-# DEMANDES COMMERCIALES
+# DEMANDES COMMERCIALES & INTAKE ENTREPRISE
 # --------------------------------------------------
 
 @app.post("/requests", status_code=201)
@@ -298,12 +311,172 @@ def create_request(request: QuoteRequest, tasks: BackgroundTasks):
     }
 
 
+@app.post("/webhooks/lead", status_code=201)
+def ingest_webhook_lead(
+    payload: WebhookLeadPayload,
+    tasks: BackgroundTasks,
+    x_api_key: str | None = Header(default=None),
+):
+    verify_api_key(x_api_key)
+
+    normalized_email = str(payload.email).strip().lower()
+    with closing(get_db()) as db:
+        existing = db.execute(
+            "SELECT id, deal_value FROM requests WHERE lower(email) = ? ORDER BY id ASC LIMIT 1",
+            (normalized_email,),
+        ).fetchone()
+
+        if existing:
+            request_id = existing["id"]
+            merged_deal_value = (
+                payload.deal_value
+                if payload.deal_value is not None
+                else existing["deal_value"]
+            )
+            db.execute(
+                """
+                UPDATE requests
+                SET name = COALESCE(?, name),
+                    company = COALESCE(?, company),
+                    industry = COALESCE(?, industry),
+                    employees = COALESCE(?, employees),
+                    service_interest = COALESCE(?, service_interest),
+                    deal_value = ?
+                WHERE id = ?
+                """,
+                (
+                    payload.name,
+                    payload.company,
+                    payload.industry,
+                    payload.employees,
+                    payload.service_interest,
+                    merged_deal_value,
+                    request_id,
+                ),
+            )
+            db.commit()
+            deduplicated = True
+        else:
+            cursor = db.execute(
+                """
+                INSERT INTO requests (
+                    name, email, message, company,
+                    industry, employees, service_interest, deal_value
+                )
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    payload.name,
+                    normalized_email,
+                    payload.message,
+                    payload.company,
+                    payload.industry,
+                    payload.employees,
+                    payload.service_interest,
+                    payload.deal_value or 0,
+                ),
+            )
+            request_id = cursor.lastrowid
+            db.commit()
+            deduplicated = False
+
+    data = payload.model_dump(mode="json")
+    data["id"] = request_id
+    tasks.add_task(notify_n8n, data)
+
+    return {
+        "status": "deduplicated_updated" if deduplicated else "created",
+        "request_id": request_id,
+        "source": payload.source or "webhook",
+        "deduplicated": deduplicated,
+    }
+
+
 @app.get("/requests")
 def get_requests():
     with closing(get_db()) as db:
         rows = db.execute("SELECT * FROM requests ORDER BY id DESC").fetchall()
 
     return {"total": len(rows), "requests": [dict(row) for row in rows]}
+
+
+@app.get("/export/csv")
+def export_pipeline_csv(
+    sales_status: Literal["all", "nouveau", "contacte", "negociation", "gagne", "perdu"] = Query(default="all")
+):
+    query = """
+        SELECT
+            r.id,
+            r.name,
+            r.email,
+            r.company,
+            r.industry,
+            r.employees,
+            r.service_interest,
+            r.sales_status,
+            r.validation_status,
+            r.deal_value,
+            q.qualification_json
+        FROM requests r
+        LEFT JOIN qualifications q
+            ON q.id = (
+                SELECT MAX(id) FROM qualifications WHERE request_id = r.id
+            )
+    """
+    params: list[Any] = []
+    if sales_status != "all":
+        query += " WHERE r.sales_status = ?"
+        params.append(sales_status)
+    query += " ORDER BY r.deal_value DESC, r.id DESC"
+
+    with closing(get_db()) as db:
+        rows = db.execute(query, params).fetchall()
+
+    buffer = StringIO()
+    buffer.write("\ufeff")
+    writer = csv_writer(buffer, delimiter=";")
+    writer.writerow([
+        "id",
+        "nom",
+        "email",
+        "entreprise",
+        "secteur",
+        "effectif",
+        "service",
+        "statut_commercial",
+        "validation_humaine",
+        "score_ia",
+        f"valeur_{DEAL_CURRENCY.lower()}",
+    ])
+
+    for row in rows:
+        score = ""
+        if row["qualification_json"]:
+            try:
+                q_data = json.loads(row["qualification_json"])
+                score = q_data.get("score", "")
+            except (json.JSONDecodeError, TypeError):
+                score = ""
+        writer.writerow([
+            row["id"],
+            row["name"],
+            row["email"],
+            row["company"] or "",
+            row["industry"] or "",
+            row["employees"] or "",
+            row["service_interest"] or "",
+            row["sales_status"] or "nouveau",
+            row["validation_status"] or "pending",
+            score,
+            row["deal_value"] or 0,
+        ])
+
+    filename = f"smartlead_pipeline_{sales_status}_{datetime.now().strftime('%Y%m%d')}.csv"
+    return StreamingResponse(
+        iter([buffer.getvalue()]),
+        media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
 
 
 # --------------------------------------------------
@@ -722,7 +895,7 @@ def home():
     return {
         "application": "SmartLead AI Pro",
         "status": "running",
-        "version": "1.4.0",
+        "version": "1.5.0",
         "currency": DEAL_CURRENCY,
         "currency_symbol": DEAL_CURRENCY_SYMBOL,
     }
