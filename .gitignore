@@ -24,3 +24,6 @@ Thumbs.db
 # Sauvegardes
 *.bak
 *.backup
+requests.db-wal
+requests.db-shm
+requests.db-journal
