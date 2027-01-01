@@ -27,6 +27,8 @@ STATIC_DIR = Path(os.getenv("SMARTLEAD_STATIC_DIR", str(BASE_DIR / "static")))
 N8N_URL = os.getenv("N8N_URL", "http://localhost:5678/webhook/new-request")
 WEBHOOK_SECRET = os.getenv("N8N_WEBHOOK_SECRET", "")
 API_KEY = os.getenv("SMARTLEAD_API_KEY", "")
+OUTBOUND_WEBHOOK_URL = os.getenv("OUTBOUND_WEBHOOK_URL", "").strip()
+OUTBOUND_WEBHOOK_TIMEOUT = float(os.getenv("OUTBOUND_WEBHOOK_TIMEOUT", "8"))
 
 DEAL_CURRENCY = os.getenv("DEAL_CURRENCY", "EUR")
 DEAL_CURRENCY_SYMBOL = os.getenv("DEAL_CURRENCY_SYMBOL", "€")
@@ -196,6 +198,12 @@ class DealValueDecision(BaseModel):
     deal_value: float = Field(ge=0, le=1000000000000)
 
 
+class SendDraftPayload(BaseModel):
+    subject: str = Field(default="", max_length=300)
+    body: str = Field(default="", max_length=10000)
+    target_sales_status: Literal["nouveau", "contacte", "negociation", "gagne", "perdu"] = "contacte"
+
+
 class FollowUpCreate(BaseModel):
     request_id: int = Field(gt=0)
     days_offset: int = Field(default=3, ge=0, le=90)
@@ -270,6 +278,30 @@ def notify_n8n(data: dict):
     except (OSError, ValueError) as error:
         print("Erreur de notification n8n :", error)
         update_n8n_status(data["id"], "error")
+
+
+def dispatch_outbound_draft(payload: dict[str, Any]) -> tuple[str, str]:
+    if not OUTBOUND_WEBHOOK_URL:
+        return "local_logged", "Envoi journalisé en local (OUTBOUND_WEBHOOK_URL non configuré)."
+
+    headers = {"Content-Type": "application/json"}
+    if WEBHOOK_SECRET:
+        headers["X-Webhook-Secret"] = WEBHOOK_SECRET
+
+    try:
+        req = Request(
+            OUTBOUND_WEBHOOK_URL,
+            data=json.dumps(payload).encode("utf-8"),
+            headers=headers,
+            method="POST",
+        )
+        with urlopen(req, timeout=OUTBOUND_WEBHOOK_TIMEOUT):
+            return "webhook_sent", "Brouillon transmis au webhook sortant."
+    except (OSError, ValueError) as error:
+        raise HTTPException(
+            status_code=502,
+            detail=f"Échec d'envoi vers le webhook sortant : {error}",
+        ) from error
 
 
 # --------------------------------------------------
@@ -649,6 +681,77 @@ def get_validation_history(request_id: int):
 # --------------------------------------------------
 # SUIVI COMMERCIAL
 # --------------------------------------------------
+
+@app.post("/qualifications/{request_id}/send-draft")
+def send_validated_draft(request_id: int, payload: SendDraftPayload):
+    with closing(get_db()) as db:
+        prospect = get_prospect(db, request_id)
+        latest_q = db.execute(
+            """
+            SELECT qualification_json
+            FROM qualifications
+            WHERE request_id = ?
+            ORDER BY id DESC
+            LIMIT 1
+            """,
+            (request_id,),
+        ).fetchone()
+
+        draft_email: dict[str, Any] = {}
+        if latest_q and latest_q["qualification_json"]:
+            try:
+                q_data = json.loads(latest_q["qualification_json"])
+                if isinstance(q_data.get("draft_email"), dict):
+                    draft_email = q_data["draft_email"]
+            except (json.JSONDecodeError, TypeError):
+                draft_email = {}
+
+        subject = (payload.subject or str(draft_email.get("subject") or "")).strip()
+        body = (payload.body or str(draft_email.get("body") or "")).strip()
+        if not subject and not body:
+            raise HTTPException(
+                status_code=400,
+                detail="Aucun brouillon d'e-mail disponible pour ce prospect.",
+            )
+
+        outbound_payload = {
+            "request_id": request_id,
+            "name": prospect["name"],
+            "email": prospect["email"],
+            "company": prospect["company"],
+            "subject": subject,
+            "body": body,
+            "target_sales_status": payload.target_sales_status,
+            "sent_at": eat_now_str(0),
+        }
+        delivery_mode, delivery_message = dispatch_outbound_draft(outbound_payload)
+
+        previous_status = prospect["sales_status"] or "nouveau"
+        new_status = payload.target_sales_status
+        comment = f"Brouillon envoyé ({delivery_mode}) : {subject[:120]}" if subject else f"Brouillon envoyé ({delivery_mode})"
+
+        db.execute(
+            "UPDATE requests SET sales_status = ? WHERE id = ?",
+            (new_status, request_id),
+        )
+        db.execute(
+            """
+            INSERT INTO sales_history (request_id, previous_status, new_status, comment)
+            VALUES (?, ?, ?, ?)
+            """,
+            (request_id, previous_status, new_status, comment),
+        )
+        db.commit()
+
+    return {
+        "status": "sent",
+        "request_id": request_id,
+        "delivery_mode": delivery_mode,
+        "previous_status": previous_status,
+        "sales_status": new_status,
+        "message": f"{delivery_message} Statut mis à jour en {new_status}.",
+    }
+
 
 @app.patch("/qualifications/{request_id}/sales-status")
 def update_sales_status(request_id: int, decision: SalesStatusDecision):
