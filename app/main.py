@@ -1,10 +1,8 @@
-
 import sqlite3
 import json
 from contextlib import closing
 from pathlib import Path
 from urllib.request import Request, urlopen
-from urllib.error import URLError, HTTPError
 from typing import Literal
 
 from fastapi import BackgroundTasks, FastAPI, HTTPException
@@ -37,33 +35,19 @@ app = FastAPI(
 # --------------------------------------------------
 
 def init_db():
-
     with closing(sqlite3.connect(DB)) as db:
-
         db.execute("""
             CREATE TABLE IF NOT EXISTS requests (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 name TEXT NOT NULL,
                 email TEXT NOT NULL,
-                message TEXT NOT NULL,
-                company TEXT,
-                industry TEXT,
-                employees INTEGER,
-                service_interest TEXT,
-                status TEXT DEFAULT 'pending',
-                n8n_status TEXT DEFAULT 'waiting',
-                validation_status TEXT DEFAULT 'pending',
-                validated_at DATETIME,
-                sales_status TEXT DEFAULT 'nouveau',
-                deal_value REAL NOT NULL DEFAULT 0
+                message TEXT NOT NULL
             )
         """)
 
-        existing = {
-            row[1] for row in db.execute("PRAGMA table_info(requests)")
-        }
-
-        new_columns = {
+        # Ajoute les colonnes manquantes sans effacer les données
+        existing = {row[1] for row in db.execute("PRAGMA table_info(requests)")}
+        columns = {
             "company": "TEXT",
             "industry": "TEXT",
             "employees": "INTEGER",
@@ -75,13 +59,9 @@ def init_db():
             "sales_status": "TEXT DEFAULT 'nouveau'",
             "deal_value": "REAL NOT NULL DEFAULT 0"
         }
-
-        for column, definition in new_columns.items():
-
+        for column, definition in columns.items():
             if column not in existing:
-                db.execute(
-                    f"ALTER TABLE requests ADD COLUMN {column} {definition}"
-                )
+                db.execute(f"ALTER TABLE requests ADD COLUMN {column} {definition}")
 
         db.execute("""
             CREATE TABLE IF NOT EXISTS qualifications (
@@ -92,7 +72,6 @@ def init_db():
                 FOREIGN KEY (request_id) REFERENCES requests(id)
             )
         """)
-
         db.execute("""
             CREATE TABLE IF NOT EXISTS validation_history (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -103,7 +82,6 @@ def init_db():
                 FOREIGN KEY (request_id) REFERENCES requests(id)
             )
         """)
-
         db.execute("""
             CREATE TABLE IF NOT EXISTS sales_history (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -114,7 +92,6 @@ def init_db():
                 FOREIGN KEY (request_id) REFERENCES requests(id)
             )
         """)
-
         db.commit()
 
 
@@ -141,13 +118,7 @@ class ValidationDecision(BaseModel):
 
 
 class SalesStatusDecision(BaseModel):
-    sales_status: Literal[
-        "nouveau",
-        "contacte",
-        "negociation",
-        "gagne",
-        "perdu"
-    ]
+    sales_status: Literal["nouveau", "contacte", "negociation", "gagne", "perdu"]
     comment: str | None = Field(default=None, max_length=1000)
 
 
@@ -156,85 +127,82 @@ class DealValueDecision(BaseModel):
 
 
 # --------------------------------------------------
+# OUTILS
+# --------------------------------------------------
+
+def get_prospect(db, request_id: int, must_be_qualified: bool = True):
+    db.row_factory = sqlite3.Row
+    prospect = db.execute(
+        "SELECT * FROM requests WHERE id = ?", (request_id,)
+    ).fetchone()
+
+    if not prospect:
+        raise HTTPException(status_code=404, detail="Prospect introuvable.")
+
+    if must_be_qualified:
+        qualified = db.execute(
+            "SELECT id FROM qualifications WHERE request_id = ? LIMIT 1",
+            (request_id,)
+        ).fetchone()
+        if not qualified:
+            raise HTTPException(
+                status_code=400,
+                detail="Ce prospect n'a pas encore été qualifié par l'IA."
+            )
+
+    return prospect
+
+
+# --------------------------------------------------
 # N8N NOTIFICATION
 # --------------------------------------------------
 
 def update_n8n_status(request_id: int, n8n_status: str):
-
     with closing(sqlite3.connect(DB)) as db:
-
         db.execute(
             "UPDATE requests SET n8n_status = ? WHERE id = ?",
             (n8n_status, request_id)
         )
-
         db.commit()
 
 
 def notify_n8n(data: dict):
-
-    request_id = data["id"]
-
     try:
-
-        payload = json.dumps(data).encode("utf-8")
-
         req = Request(
             N8N_URL,
-            data=payload,
+            data=json.dumps(data).encode("utf-8"),
             headers={"Content-Type": "application/json"},
             method="POST"
         )
-
-        with urlopen(req, timeout=10) as response:
-
-            if 200 <= response.status < 300:
-                update_n8n_status(request_id, "sent")
-            else:
-                update_n8n_status(request_id, "error")
-
-    except (URLError, HTTPError, OSError, ValueError) as error:
-
+        with urlopen(req, timeout=10):
+            update_n8n_status(data["id"], "sent")
+    except (OSError, ValueError) as error:
         print("Erreur de notification n8n :", error)
-        update_n8n_status(request_id, "error")
+        update_n8n_status(data["id"], "error")
 
 
 # --------------------------------------------------
-# CREATE COMMERCIAL REQUEST
+# DEMANDES COMMERCIALES
 # --------------------------------------------------
 
 @app.post("/requests", status_code=201)
 def create_request(request: QuoteRequest, tasks: BackgroundTasks):
-
     with closing(sqlite3.connect(DB)) as db:
-
         cursor = db.execute("""
             INSERT INTO requests (
-                name,
-                email,
-                message,
-                company,
-                industry,
-                employees,
-                service_interest
+                name, email, message, company,
+                industry, employees, service_interest
             )
             VALUES (?, ?, ?, ?, ?, ?, ?)
         """, (
-            request.name,
-            str(request.email),
-            request.message,
-            request.company,
-            request.industry,
-            request.employees,
-            request.service_interest
+            request.name, str(request.email), request.message, request.company,
+            request.industry, request.employees, request.service_interest
         ))
-
         request_id = cursor.lastrowid
         db.commit()
 
     data = request.model_dump(mode="json")
     data["id"] = request_id
-
     tasks.add_task(notify_n8n, data)
 
     return {
@@ -244,48 +212,36 @@ def create_request(request: QuoteRequest, tasks: BackgroundTasks):
     }
 
 
+@app.get("/requests")
+def get_requests():
+    with closing(sqlite3.connect(DB)) as db:
+        db.row_factory = sqlite3.Row
+        rows = db.execute("SELECT * FROM requests ORDER BY id DESC").fetchall()
+
+    return {"total": len(rows), "requests": [dict(row) for row in rows]}
+
+
 # --------------------------------------------------
-# SAVE AI QUALIFICATION
+# QUALIFICATIONS IA
 # --------------------------------------------------
 
 @app.post("/qualification")
 def save_qualification(payload: dict):
-
     request_id = payload.get("request_id")
     qualification = payload.get("qualification")
 
     if not request_id or not isinstance(qualification, dict):
-
         raise HTTPException(
             status_code=400,
             detail="request_id et qualification sont obligatoires"
         )
 
     with closing(sqlite3.connect(DB)) as db:
-
-        request_exists = db.execute(
-            "SELECT id FROM requests WHERE id = ?",
-            (request_id,)
-        ).fetchone()
-
-        if not request_exists:
-
-            raise HTTPException(
-                status_code=404,
-                detail="Demande introuvable."
-            )
-
-        db.execute("""
-            INSERT INTO qualifications (
-                request_id,
-                qualification_json
-            )
-            VALUES (?, ?)
-        """, (
-            request_id,
-            json.dumps(qualification, ensure_ascii=False)
-        ))
-
+        get_prospect(db, request_id, must_be_qualified=False)
+        db.execute(
+            "INSERT INTO qualifications (request_id, qualification_json) VALUES (?, ?)",
+            (request_id, json.dumps(qualification, ensure_ascii=False))
+        )
         db.execute("""
             UPDATE requests
             SET status = 'qualified',
@@ -293,7 +249,6 @@ def save_qualification(payload: dict):
                 validated_at = NULL
             WHERE id = ?
         """, (request_id,))
-
         db.commit()
 
     return {
@@ -303,197 +258,95 @@ def save_qualification(payload: dict):
     }
 
 
-# --------------------------------------------------
-# GET ALL REQUESTS
-# --------------------------------------------------
+QUALIFICATION_SELECT = """
+    SELECT
+        q.id AS qualification_id,
+        q.request_id,
+        q.qualification_json,
+        q.created_at,
+        r.name,
+        r.email,
+        r.company,
+        r.industry,
+        r.employees,
+        r.service_interest,
+        r.message,
+        r.status,
+        r.validation_status,
+        r.validated_at,
+        r.sales_status,
+        r.deal_value
+    FROM qualifications q
+    JOIN requests r ON r.id = q.request_id
+"""
 
-@app.get("/requests")
-def get_requests():
 
+def to_result(row):
+    item = dict(row)
+    item["qualification"] = json.loads(item.pop("qualification_json"))
+    return item
+
+
+@app.get("/qualifications")
+def get_qualifications():
     with closing(sqlite3.connect(DB)) as db:
-
         db.row_factory = sqlite3.Row
-
-        rows = db.execute("""
-            SELECT *
-            FROM requests
-            ORDER BY id DESC
+        # Seulement la dernière analyse de chaque prospect (pas de doublons)
+        rows = db.execute(QUALIFICATION_SELECT + """
+            WHERE q.id IN (
+                SELECT MAX(id) FROM qualifications GROUP BY request_id
+            )
+            ORDER BY q.id DESC
         """).fetchall()
 
     return {
         "total": len(rows),
-        "requests": [dict(row) for row in rows]
-    }
-
-
-# --------------------------------------------------
-# GET ALL AI QUALIFICATIONS
-# --------------------------------------------------
-
-@app.get("/qualifications")
-def get_qualifications():
-
-    with closing(sqlite3.connect(DB)) as db:
-
-        db.row_factory = sqlite3.Row
-
-        rows = db.execute("""
-            SELECT
-                q.id AS qualification_id,
-                q.request_id,
-                q.qualification_json,
-                q.created_at,
-                r.name,
-                r.email,
-                r.company,
-                r.industry,
-                r.employees,
-                r.service_interest,
-                r.status,
-                r.validation_status,
-                r.validated_at,
-                r.sales_status,
-                r.deal_value
-            FROM qualifications q
-            JOIN requests r ON r.id = q.request_id
-            ORDER BY q.id DESC
-        """).fetchall()
-
-    results = []
-
-    for row in rows:
-
-        item = dict(row)
-
-        item["qualification"] = json.loads(
-            item.pop("qualification_json")
-        )
-
-        results.append(item)
-
-    return {
-        "total": len(results),
         "currency": DEAL_CURRENCY,
         "currency_symbol": DEAL_CURRENCY_SYMBOL,
-        "qualifications": results
+        "qualifications": [to_result(row) for row in rows]
     }
 
-
-# --------------------------------------------------
-# GET ONE QUALIFICATION
-# --------------------------------------------------
 
 @app.get("/qualifications/{request_id}")
 def get_qualification(request_id: int):
-
     with closing(sqlite3.connect(DB)) as db:
-
         db.row_factory = sqlite3.Row
-
-        row = db.execute("""
-            SELECT
-                q.id AS qualification_id,
-                q.request_id,
-                q.qualification_json,
-                q.created_at,
-                r.name,
-                r.email,
-                r.company,
-                r.industry,
-                r.employees,
-                r.service_interest,
-                r.message,
-                r.status,
-                r.validation_status,
-                r.validated_at,
-                r.sales_status,
-                r.deal_value
-            FROM qualifications q
-            JOIN requests r ON r.id = q.request_id
+        row = db.execute(QUALIFICATION_SELECT + """
             WHERE q.request_id = ?
             ORDER BY q.id DESC
             LIMIT 1
         """, (request_id,)).fetchone()
 
     if not row:
-
         raise HTTPException(
             status_code=404,
             detail="Aucune qualification trouvée pour cette demande."
         )
 
-    result = dict(row)
-
-    result["qualification"] = json.loads(
-        result.pop("qualification_json")
-    )
-
+    result = to_result(row)
     result["currency"] = DEAL_CURRENCY
     result["currency_symbol"] = DEAL_CURRENCY_SYMBOL
-
     return result
 
 
 # --------------------------------------------------
-# HUMAN VALIDATION: ACCEPT OR REJECT
+# VALIDATION HUMAINE
 # --------------------------------------------------
 
 @app.patch("/qualifications/{request_id}/validation")
-def validate_qualification(
-    request_id: int,
-    decision: ValidationDecision
-):
-
+def validate_qualification(request_id: int, decision: ValidationDecision):
     with closing(sqlite3.connect(DB)) as db:
-
-        db.row_factory = sqlite3.Row
-
-        request = db.execute("""
-            SELECT id, validation_status
-            FROM requests
-            WHERE id = ?
-        """, (request_id,)).fetchone()
-
-        if not request:
-
-            raise HTTPException(
-                status_code=404,
-                detail="Prospect introuvable."
-            )
-
-        has_qualification = db.execute("""
-            SELECT id
-            FROM qualifications
-            WHERE request_id = ?
-            LIMIT 1
-        """, (request_id,)).fetchone()
-
-        if not has_qualification:
-
-            raise HTTPException(
-                status_code=400,
-                detail="Ce prospect n'a pas encore été analysé par l'IA."
-            )
-
-        previous_status = request["validation_status"]
+        previous_status = get_prospect(db, request_id)["validation_status"]
         new_status = decision.validation_status
-
         db.execute("""
             UPDATE requests
-            SET validation_status = ?,
-                validated_at = CURRENT_TIMESTAMP
+            SET validation_status = ?, validated_at = CURRENT_TIMESTAMP
             WHERE id = ?
         """, (new_status, request_id))
-
         db.execute("""
-            INSERT INTO validation_history (
-                request_id,
-                previous_status,
-                new_status
-            )
+            INSERT INTO validation_history (request_id, previous_status, new_status)
             VALUES (?, ?, ?)
         """, (request_id, previous_status, new_status))
-
         db.commit()
 
     return {
@@ -502,31 +355,18 @@ def validate_qualification(
         "previous_status": previous_status,
         "validation_status": new_status,
         "comment": decision.comment,
-        "message": (
-            "Prospect accepté."
-            if new_status == "accepted"
-            else "Prospect rejeté."
-        )
+        "message": "Prospect accepté." if new_status == "accepted" else "Prospect rejeté."
     }
 
 
-# --------------------------------------------------
-# VALIDATION HISTORY
-# --------------------------------------------------
-
 @app.get("/qualifications/{request_id}/history")
 def get_validation_history(request_id: int):
-
     with closing(sqlite3.connect(DB)) as db:
-
         db.row_factory = sqlite3.Row
-
-        rows = db.execute("""
-            SELECT *
-            FROM validation_history
-            WHERE request_id = ?
-            ORDER BY id DESC
-        """, (request_id,)).fetchall()
+        rows = db.execute(
+            "SELECT * FROM validation_history WHERE request_id = ? ORDER BY id DESC",
+            (request_id,)
+        ).fetchall()
 
     return {
         "request_id": request_id,
@@ -536,64 +376,22 @@ def get_validation_history(request_id: int):
 
 
 # --------------------------------------------------
-# UPDATE COMMERCIAL SALES STATUS
+# SUIVI COMMERCIAL
 # --------------------------------------------------
 
 @app.patch("/qualifications/{request_id}/sales-status")
-def update_sales_status(
-    request_id: int,
-    decision: SalesStatusDecision
-):
-
+def update_sales_status(request_id: int, decision: SalesStatusDecision):
     with closing(sqlite3.connect(DB)) as db:
-
-        db.row_factory = sqlite3.Row
-
-        request = db.execute("""
-            SELECT id, sales_status
-            FROM requests
-            WHERE id = ?
-        """, (request_id,)).fetchone()
-
-        if not request:
-
-            raise HTTPException(
-                status_code=404,
-                detail="Prospect introuvable."
-            )
-
-        has_qualification = db.execute("""
-            SELECT id
-            FROM qualifications
-            WHERE request_id = ?
-            LIMIT 1
-        """, (request_id,)).fetchone()
-
-        if not has_qualification:
-
-            raise HTTPException(
-                status_code=400,
-                detail="Ce prospect n'a pas encore été qualifié par l'IA."
-            )
-
-        previous_status = request["sales_status"] or "nouveau"
+        previous_status = get_prospect(db, request_id)["sales_status"] or "nouveau"
         new_status = decision.sales_status
-
+        db.execute(
+            "UPDATE requests SET sales_status = ? WHERE id = ?",
+            (new_status, request_id)
+        )
         db.execute("""
-            UPDATE requests
-            SET sales_status = ?
-            WHERE id = ?
-        """, (new_status, request_id))
-
-        db.execute("""
-            INSERT INTO sales_history (
-                request_id,
-                previous_status,
-                new_status
-            )
+            INSERT INTO sales_history (request_id, previous_status, new_status)
             VALUES (?, ?, ?)
         """, (request_id, previous_status, new_status))
-
         db.commit()
 
     return {
@@ -606,51 +404,14 @@ def update_sales_status(
     }
 
 
-# --------------------------------------------------
-# UPDATE DEAL VALUE IN EURO
-# --------------------------------------------------
-
 @app.patch("/qualifications/{request_id}/deal-value")
-def update_deal_value(
-    request_id: int,
-    decision: DealValueDecision
-):
-
+def update_deal_value(request_id: int, decision: DealValueDecision):
     with closing(sqlite3.connect(DB)) as db:
-
-        request = db.execute("""
-            SELECT id
-            FROM requests
-            WHERE id = ?
-        """, (request_id,)).fetchone()
-
-        if not request:
-
-            raise HTTPException(
-                status_code=404,
-                detail="Prospect introuvable."
-            )
-
-        has_qualification = db.execute("""
-            SELECT id
-            FROM qualifications
-            WHERE request_id = ?
-            LIMIT 1
-        """, (request_id,)).fetchone()
-
-        if not has_qualification:
-
-            raise HTTPException(
-                status_code=400,
-                detail="Ce prospect n'a pas encore été qualifié par l'IA."
-            )
-
-        db.execute("""
-            UPDATE requests
-            SET deal_value = ?
-            WHERE id = ?
-        """, (decision.deal_value, request_id))
-
+        get_prospect(db, request_id)
+        db.execute(
+            "UPDATE requests SET deal_value = ? WHERE id = ?",
+            (decision.deal_value, request_id)
+        )
         db.commit()
 
     return {
@@ -663,36 +424,14 @@ def update_deal_value(
     }
 
 
-# --------------------------------------------------
-# COMMERCIAL SALES HISTORY
-# --------------------------------------------------
-
 @app.get("/qualifications/{request_id}/sales-history")
 def get_sales_history(request_id: int):
-
     with closing(sqlite3.connect(DB)) as db:
-
-        db.row_factory = sqlite3.Row
-
-        request = db.execute("""
-            SELECT id
-            FROM requests
-            WHERE id = ?
-        """, (request_id,)).fetchone()
-
-        if not request:
-
-            raise HTTPException(
-                status_code=404,
-                detail="Prospect introuvable."
-            )
-
-        rows = db.execute("""
-            SELECT *
-            FROM sales_history
-            WHERE request_id = ?
-            ORDER BY id DESC
-        """, (request_id,)).fetchall()
+        get_prospect(db, request_id, must_be_qualified=False)
+        rows = db.execute(
+            "SELECT * FROM sales_history WHERE request_id = ? ORDER BY id DESC",
+            (request_id,)
+        ).fetchall()
 
     return {
         "request_id": request_id,
@@ -702,55 +441,26 @@ def get_sales_history(request_id: int):
 
 
 # --------------------------------------------------
-# HOME
+# ACCUEIL ET TABLEAU DE BORD
 # --------------------------------------------------
 
 @app.get("/")
 def home():
-
     return {
         "application": "SmartLead AI Pro",
         "status": "running",
         "version": "1.3.0",
         "currency": DEAL_CURRENCY,
-        "currency_symbol": DEAL_CURRENCY_SYMBOL,
-        "features": [
-            "Gestion des demandes commerciales",
-            "Qualification automatique par IA",
-            "Enregistrement SQLite",
-            "Consultation des prospects",
-            "Consultation des analyses IA",
-            "Validation humaine des prospects",
-            "Historique des validations",
-            "Suivi du cycle commercial",
-            "Historique du suivi commercial",
-            "Estimation de la valeur commerciale en euros",
-            "Mise à jour de la valeur des opportunités",
-            "Export CSV",
-            "Tableau de bord commercial"
-        ]
+        "currency_symbol": DEAL_CURRENCY_SYMBOL
     }
 
 
-# --------------------------------------------------
-# DASHBOARD
-# --------------------------------------------------
-
 if not STATIC_DIR.exists():
+    raise RuntimeError(f"Le dossier static est introuvable : {STATIC_DIR}")
 
-    raise RuntimeError(
-        f"Le dossier static est introuvable : {STATIC_DIR}"
-    )
-
-
-app.mount(
-    "/static",
-    StaticFiles(directory=str(STATIC_DIR)),
-    name="static"
-)
+app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
 
 
 @app.get("/dashboard")
 def dashboard():
-
     return FileResponse(str(STATIC_DIR / "index.html"))
