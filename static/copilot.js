@@ -297,22 +297,17 @@
 
   async function loadLeadCopilotHistory(requestId) {
     const listEl = document.getElementById("copilot-history-list");
+    const blockEl = document.getElementById("copilot-history-block");
     if (!listEl || !requestId) return;
-    listEl.textContent = "Chargement de l'historique...";
+
+    listEl.innerHTML = '<p class="copilot-empty">Chargement de l'historique…</p>';
     try {
-      const res = await fetch(`/copilot/history/${requestId}?limit=20`);
+      const res = await fetch(`/copilot/history/${requestId}?limit=30`);
       if (!res.ok) throw new Error("HTTP " + res.status);
       const data = await res.json();
       const msgs = Array.isArray(data.messages) ? data.messages : [];
-      listEl.replaceChildren();
-      if (!msgs.length) {
-        const empty = document.createElement("p");
-        empty.textContent = "Aucun échange enregistré pour ce prospect.";
-        listEl.appendChild(empty);
-        return;
-      }
 
-      // Regroupe en paires (demande -> réponse) dans l'ordre chronologique : récent en bas
+      const titleEl = blockEl ? blockEl.querySelector("h3") : null;
       const turns = [];
       let pendingUser = null;
       for (const m of msgs) {
@@ -325,54 +320,108 @@
       }
       if (pendingUser) turns.push({ user: pendingUser, assistant: null });
 
-      for (const t of turns) {
-        const card = document.createElement("div");
-        card.className = "copilot-turn";
+      if (titleEl) {
+        titleEl.textContent = `HISTORIQUE AI SALES COPILOT (${turns.length})`;
+      }
 
+      listEl.replaceChildren();
+      if (!turns.length) {
+        const empty = document.createElement("p");
+        empty.className = "copilot-empty";
+        empty.textContent = "Aucun échange enregistré pour ce prospect.";
+        listEl.appendChild(empty);
+        return;
+      }
+
+      for (const t of turns) {
         const refMsg = t.assistant || t.user;
-        const meta = document.createElement("div");
-        meta.className = "copilot-turn-meta";
-        const kindLabel = refMsg.kind === "draft" ? "Brouillon / relance" : "Analyse";
-        const providerLabel = refMsg.provider ? ` · ${refMsg.provider}` : "";
-        meta.textContent = `${kindLabel}${providerLabel} · ${refMsg.created_at || ""}`;
-        card.appendChild(meta);
+        const turnEl = document.createElement("article");
+        turnEl.className = "copilot-turn";
+
+        const metaRow = document.createElement("div");
+        metaRow.className = "copilot-meta-row";
+
+        const badges = document.createElement("div");
+        badges.className = "copilot-badges";
+
+        const kindBadge = document.createElement("span");
+        const isDraft = refMsg.kind === "draft";
+        kindBadge.className = `copilot-badge${isDraft ? " copilot-badge--draft" : ""}`;
+        kindBadge.textContent = isDraft ? "Brouillon" : "Analyse";
+        badges.appendChild(kindBadge);
+
+        if (refMsg.provider) {
+          const provBadge = document.createElement("span");
+          const isSqlite = refMsg.provider === "sqlite";
+          provBadge.className = `copilot-badge${isSqlite ? " copilot-badge--sqlite" : ""}`;
+          provBadge.textContent = isSqlite ? "SQLite" : refMsg.provider.toUpperCase();
+          badges.appendChild(provBadge);
+        }
+
+        const timeEl = document.createElement("span");
+        timeEl.textContent = refMsg.created_at || "";
+
+        metaRow.append(badges, timeEl);
+        turnEl.appendChild(metaRow);
 
         if (t.user) {
-          const qEl = document.createElement("div");
-          qEl.className = "copilot-turn-q";
-          qEl.textContent = `Demande : ${t.user.content || ""}`;
-          card.appendChild(qEl);
+          const userBubble = document.createElement("div");
+          userBubble.className = "copilot-bubble-user";
+          userBubble.textContent = t.user.content || "";
+          turnEl.appendChild(userBubble);
         }
 
         if (t.assistant) {
-          const aEl = document.createElement("div");
-          aEl.className = "copilot-turn-a email";
-          const isDraft = t.assistant.kind === "draft" || (typeof isEmailDraft === "function" && isEmailDraft(t.assistant.content || "", t.assistant.kind || ""));
-          const payload = (isDraft && typeof formatEmailWithSignature === "function")
+          const aiBubble = document.createElement("div");
+          aiBubble.className = "copilot-bubble-ai";
+
+          const textEl = document.createElement("div");
+          textEl.className = "email";
+          const draftCheck = isDraft || (typeof isEmailDraft === "function" && isEmailDraft(t.assistant.content || "", t.assistant.kind || ""));
+          const payload = (draftCheck && typeof formatEmailWithSignature === "function")
             ? formatEmailWithSignature(t.assistant.content || "")
             : (t.assistant.content || "");
-          aEl.textContent = payload;
-          card.appendChild(aEl);
+          textEl.textContent = payload;
+          aiBubble.appendChild(textEl);
 
-          const actions = document.createElement("div");
-          actions.className = "copilot-turn-actions";
-          const btn = document.createElement("button");
-          btn.type = "button";
-          btn.className = "copilot-mini-btn";
-          btn.textContent = "Copier";
-          btn.addEventListener("click", () => {
-            if (typeof copyText === "function") copyText(payload, "Réponse copiée");
+          const footer = document.createElement("div");
+          footer.className = "copilot-turn-footer";
+
+          const modelInfo = document.createElement("span");
+          modelInfo.className = "copilot-meta-row";
+          modelInfo.textContent = `ID #${t.assistant.id}`;
+
+          const copyBtn = document.createElement("button");
+          copyBtn.type = "button";
+          copyBtn.className = "copilot-copy-btn";
+          copyBtn.textContent = "Copier";
+          copyBtn.addEventListener("click", async () => {
+            if (typeof copyText === "function") {
+              await copyText(payload, "Réponse copiée");
+            } else if (navigator.clipboard) {
+              await navigator.clipboard.writeText(payload);
+            }
+            copyBtn.textContent = "Copié ✓";
+            copyBtn.classList.add("is-copied");
+            setTimeout(() => {
+              copyBtn.textContent = "Copier";
+              copyBtn.classList.remove("is-copied");
+            }, 1600);
           });
-          actions.appendChild(btn);
-          card.appendChild(actions);
+
+          footer.append(modelInfo, copyBtn);
+          aiBubble.appendChild(footer);
+          turnEl.appendChild(aiBubble);
         }
 
-        listEl.appendChild(card);
+        listEl.appendChild(turnEl);
       }
 
-      listEl.scrollTop = listEl.scrollHeight;
+      requestAnimationFrame(() => {
+        listEl.scrollTop = listEl.scrollHeight;
+      });
     } catch {
-      listEl.textContent = "Impossible de charger l'historique Copilot.";
+      listEl.innerHTML = '<p class="copilot-empty">Impossible de charger l'historique Copilot.</p>';
     }
   }
 
