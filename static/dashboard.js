@@ -210,32 +210,26 @@ function resetFilters(){
   toast("Filtres réinitialisés.");
 }
 
-/* EXPORT CSV */
-function exportCSV(){
-  if(!displayedRecords.length){toast("Aucun prospect à exporter.","error");return;}
-  const headers=["Nom","Email","Entreprise","Secteur","Score IA","Potentiel commercial","Priorité","Statut de validation","Suivi commercial","Valeur estimée EUR","Besoin principal","Prochaine action"];
-  const rows=displayedRecords.map(record=>{
-    const q=getQualification(record);
-    return [
-      record.name||q.prospect_name||"",record.email||q.email||"",
-      record.company||q.company||"",record.industry||q.industry||"",
-      q.score??"",q.commercial_potential||"",q.priority||"",
-      statusLabel(record.validation_status),salesStatusLabel(record.sales_status),
-      Number(record.deal_value)||0,q.main_need||"",q.next_action||""
-    ];
-  });
-  const quote=value=>'"'+String(value??"").replace(/"/g,'""')+'"';
-  const csv=[headers,...rows].map(row=>row.map(quote).join(";")).join("\r\n");
-  const blob=new Blob(["\uFEFF"+csv],{type:"text/csv;charset=utf-8;"});
-  const url=URL.createObjectURL(blob);
-  const link=document.createElement("a");
-  link.href=url;
-  link.download="SmartLead_AI_Prospects_"+new Date().toISOString().slice(0,10)+".csv";
-  document.body.appendChild(link);
-  link.click();
-  link.remove();
-  URL.revokeObjectURL(url);
-  toast(`Export CSV téléchargé (${displayedRecords.length} prospects).`);
+/* EXPORT CSV (SOURCE UNIQUE : BACKEND SQLITE) */
+async function exportCSV(){
+  const selectedSales=$("sales-filter")?.value || "all";
+  const url=`/export/csv?sales_status=${encodeURIComponent(selectedSales)}`;
+  try{
+    const response=await fetch(url);
+    if(!response.ok) throw new Error(`Erreur export CSV : ${response.status}`);
+    const blob=await response.blob();
+    const downloadUrl=URL.createObjectURL(blob);
+    const link=document.createElement("a");
+    link.href=downloadUrl;
+    link.download=`smartlead_pipeline_${selectedSales}_${new Date().toISOString().slice(0,10)}.csv`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(downloadUrl);
+    toast(`Export CSV téléchargé (statut : ${selectedSales}).`);
+  }catch(error){
+    toast(error.message,"error");
+  }
 }
 
 /* TABLEAU */
