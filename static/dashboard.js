@@ -6,7 +6,7 @@ let displayedRecords = [];
 let selectedRequestId = null;
 let currentView = "table";
 let draggedRequestId = null;
-let busy = {validation:false,sales:false,value:false};
+let busy = {validation:false,sales:false,value:false,draft:false};
 
 /* CONFIGURATION DES STATUTS */
 const VALIDATION = {
@@ -49,14 +49,16 @@ function toast(message,type="success"){
 
 function showMessage(message,type,id="action-message"){
   const box=$(id);
+  if(!box) return;
   box.textContent=message;
   box.className="message "+type;
   toast(message,type);
 }
 
 function clearDetailMessages(){
-  ["action-message","sales-message","value-message"].forEach(id=>{
+  ["action-message","sales-message","value-message","send-message"].forEach(id=>{
     const box=$(id);
+    if(!box) return;
     box.textContent="";
     box.className="message";
   });
@@ -85,9 +87,13 @@ function setBusy(action,value){
   const buttons={
     validation:["accept-button","reject-button"],
     sales:["sales-save-button"],
-    value:["value-save-button"]
+    value:["value-save-button"],
+    draft:["send-draft-button"]
   };
-  (buttons[action]||[]).forEach(id=>$(id).disabled=value);
+  (buttons[action]||[]).forEach(id=>{
+    const el=$(id);
+    if(el) el.disabled=value;
+  });
 }
 
 async function copyEmailPart(part,btn){
@@ -384,7 +390,11 @@ function renderHistoryList(elementId,items,dateKey,labelFn){
 async function showDetailsById(requestId,shouldScroll=true){
   const record=getRecord(requestId);
   if(!record) return;
+  const previousSelected=selectedRequestId;
   selectedRequestId=Number(record.request_id);
+  if(previousSelected!==selectedRequestId){
+    clearDetailMessages();
+  }
   const q=getQualification(record);
 
   $("detail-title").textContent="Analyse — "+(record.name||q.prospect_name||"Prospect");
@@ -393,8 +403,8 @@ async function showDetailsById(requestId,shouldScroll=true){
   $("solutions").innerHTML=listItems(q.recommended_solutions);
   $("missing").innerHTML=listItems(q.missing_information);
   $("next-action").textContent=q.next_action||"Non renseignée";
-  $("email-subject").textContent=q.draft_email?.subject||"";
-  $("email-body").textContent=q.draft_email?.body||"";
+  $("email-subject").textContent=q.email_subject||q.draft_email?.subject||"";
+  $("email-body").textContent=q.email_body||q.draft_email?.body||"";
   $("deal-value-input").value=Number(record.deal_value)||0;
 
   const vStatus=normalizeStatus(record.validation_status);
@@ -488,56 +498,46 @@ async function updateDealValue(){
   }
 }
 
+async function sendValidatedDraft(){
+  if(selectedRequestId===null||busy.draft) return;
+  const requestId=Number(selectedRequestId);
+  const subject=$("email-subject")?.textContent.trim() || "";
+  const body=$("email-body")?.textContent.trim() || "";
+
+  if(!subject && !body){
+    showMessage("Aucun brouillon d'e-mail disponible pour ce prospect.","error","send-message");
+    return;
+  }
+
+  setBusy("draft",true);
+  const statusBox=$("send-message");
+  if(statusBox){
+    statusBox.textContent="Envoi en cours...";
+    statusBox.className="message";
+  }
+
+  try{
+    const res=await api(`/qualifications/${requestId}/send-draft`,{
+      method:"POST",
+      body:JSON.stringify({
+        subject,
+        body,
+        target_sales_status:"contacte"
+      })
+    });
+    const msg=res.message||`Brouillon envoyé (${res.delivery_mode||"ok"}). Statut mis à jour en contacté.`;
+    await loadData();
+    await showDetailsById(requestId,false);
+    showMessage(msg,"success","send-message");
+  }catch(error){
+    showMessage(error.message,"error","send-message");
+  }finally{
+    setBusy("draft",false);
+  }
+}
+
 document.addEventListener("keydown",event=>{
   if(event.key==="Escape"&&selectedRequestId!==null) closeDetails();
 });
 
 loadData();
-async function sendValidatedDraft() {
-  const requestId = (typeof selectedRequestId !== "undefined" && selectedRequestId !== null)
-    ? Number(selectedRequestId)
-    : null;
-  const button = document.getElementById("send-draft-button");
-  const statusBox = document.getElementById("send-message");
-  const subjectEl = document.getElementById("email-subject");
-  const bodyEl = document.getElementById("email-body");
-
-  if (requestId === null || Number.isNaN(requestId)) {
-    if (statusBox) statusBox.textContent = "Sélectionne d'abord un prospect.";
-    return;
-  }
-
-  const payload = {
-    subject: subjectEl ? subjectEl.textContent.trim() : "",
-    body: bodyEl ? bodyEl.textContent.trim() : "",
-    target_sales_status: "contacte"
-  };
-
-  if (button) button.disabled = true;
-  if (statusBox) statusBox.textContent = "Envoi en cours...";
-
-  try {
-    const res = await fetch(`/qualifications/${requestId}/send-draft`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload)
-    });
-    const data = await res.json();
-    if (!res.ok) {
-      throw new Error(data.detail || data.message || "Échec de l'envoi.");
-    }
-    if (statusBox) {
-      statusBox.textContent = data.message || `Envoyé (${data.delivery_mode || "ok"})`;
-    }
-    if (typeof loadRecords === "function") {
-      await loadRecords(false);
-    }
-    if (typeof showDetailsById === "function") {
-      await showDetailsById(requestId, false);
-    }
-  } catch (err) {
-    if (statusBox) statusBox.textContent = `Erreur : ${err.message}`;
-  } finally {
-    if (button) button.disabled = false;
-  }
-}
