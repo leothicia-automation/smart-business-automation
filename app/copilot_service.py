@@ -1,7 +1,7 @@
 import sqlite3
 from typing import Any
 
-from app.crm_data_service import build_copilot_context
+from app.crm_data_service import format_pipeline_summary_md,  build_copilot_context
 from app.ollama_service import build_fallback_reply, generate_copilot_reply
 
 
@@ -51,6 +51,14 @@ def answer_copilot_question(
     clean_question = (question or "").strip()
     if not clean_question:
         raise ValueError("La question ne peut pas être vide.")
+
+    q_norm = clean_question.lower()
+    if request_id is None and any(k in q_norm for k in ("pipeline", "top 5", "top5", "valeur totale")):
+        return {
+            "answer": format_pipeline_summary_md(),
+            "provider": "sqlite",
+            "model": "requests.db",
+        }
 
     context = build_copilot_context(
         db,

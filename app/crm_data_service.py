@@ -167,3 +167,37 @@ def build_copilot_context(
         "leads": focus_leads,
         "context_text": "\n".join(lines),
     }
+
+def get_pipeline_summary_sqlite(db_path: str = "requests.db") -> dict:
+    import sqlite3
+    with sqlite3.connect(db_path) as conn:
+        conn.row_factory = sqlite3.Row
+        total_row = conn.execute(
+            "SELECT COUNT(*) AS count, COALESCE(SUM(deal_value), 0) AS total_value FROM requests"
+        ).fetchone()
+        top_rows = conn.execute(
+            """
+            SELECT id AS request_id, name, company, sales_status, COALESCE(deal_value, 0) AS deal_value
+            FROM requests
+            ORDER BY COALESCE(deal_value, 0) DESC, id DESC
+            LIMIT 5
+            """
+        ).fetchall()
+    return {
+        "count": total_row["count"] if total_row else 0,
+        "total_value": float(total_row["total_value"] or 0),
+        "top_5": [dict(r) for r in top_rows],
+    }
+
+def format_pipeline_summary_md(db_path: str = "requests.db") -> str:
+    summary = get_pipeline_summary_sqlite(db_path=db_path)
+    lines = [
+        f"Pipeline actif : {summary['count']} prospects — valeur totale : {summary['total_value']:,.0f}",
+        "",
+        "Top 5 prospects :",
+    ]
+    for row in summary["top_5"]:
+        lines.append(
+            f"- #{row['request_id']} {row['name']} ({row['company']}) — {row['sales_status']} — {float(row['deal_value']):,.0f}"
+        )
+    return "\n".join(lines)
