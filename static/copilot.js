@@ -13,15 +13,19 @@
   const analyzeLeadBtn = $("copilotAnalyzeLead");
   if (!fab || !drawer || !form) return;
 
-  const history = [];
+  const historyByLead = new Map();
+  let lastHistoryLeadKey = "__global__";
   const SIGNATURE = "\n\nCordialement,\nVirginia Léothicia Ralantoarison\nSmartLead AI Pro";
 
+  function getLeadHistory(reqId) {
+    const key = reqId ? String(reqId) : "__global__";
+    if (!historyByLead.has(key)) historyByLead.set(key, []);
+    return historyByLead.get(key);
+  }
+
   function isEmailDraft(text = "", kind = "") {
-    if (kind === "draft") return true;
-    if (!text || /^Erreur\s*:/i.test(text.trim())) return false;
-    const hasEmailMarkers = /(^|\n)\s*(objet\s*:|bonjour\s+[a-zà-ÿ]+|madame,?\s*monsieur|cordialement)/i.test(text);
-    const isAnalytics = /(meilleurs prospects|pipeline|score\s*:|source:\s*ollama)/i.test(text);
-    return hasEmailMarkers && !isAnalytics;
+    if (kind !== "draft") return false;
+    return Boolean(text && !/^Erreur\s*:/i.test(text.trim()));
   }
 
   function formatEmailWithSignature(text = "") {
@@ -221,15 +225,22 @@
     if (statusEl) statusEl.textContent = "Analyse en cours...";
     showTypingIndicator();
 
+    const curReqId = (typeof selectedRequestId !== "undefined" && selectedRequestId) ? selectedRequestId : null;
+    const curKey = curReqId ? String(curReqId) : "__global__";
+    if (curKey !== lastHistoryLeadKey) {
+      lastHistoryLeadKey = curKey;
+    }
+    const leadHist = getLeadHistory(curReqId);
+
     try {
       const res = await fetch("/copilot/chat", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           question: q,
-          request_id: (typeof selectedRequestId !== "undefined" && selectedRequestId) ? selectedRequestId : null,
+          request_id: curReqId,
           kind,
-          history: history.slice(-8),
+          history: leadHist.slice(-8),
           limit: 15,
         }),
       });
@@ -241,8 +252,11 @@
       const meta = `Source: ${data.provider || "fallback"} · ${data.latency_ms ?? 0} ms`;
       appendMessage("assistant", answer, meta, data.referenced_leads || [], kind);
 
-      history.push({ role: "user", content: q });
-      history.push({ role: "assistant", content: answer });
+      leadHist.push({ role: "user", content: q });
+      leadHist.push({ role: "assistant", content: answer });
+      if (curReqId) {
+        loadLeadCopilotHistory(curReqId);
+      }
       refreshHealth();
       refreshContext();
       if (statusEl) statusEl.textContent = "Connecté au CRM SQLite";
@@ -294,13 +308,14 @@
   form.addEventListener("submit", (e) => {
     e.preventDefault();
     askCopilot(input ? input.value : "");
+  });
 
   async function loadLeadCopilotHistory(requestId) {
     const listEl = document.getElementById("copilot-history-list");
     const blockEl = document.getElementById("copilot-history-block");
     if (!listEl || !requestId) return;
 
-    listEl.innerHTML = '<p class="copilot-empty">Chargement de l'historique…</p>';
+    listEl.innerHTML = '<p class="copilot-empty">Chargement de l\'historique…</p>';
     try {
       const res = await fetch(`/copilot/history/${requestId}?limit=30`);
       if (!res.ok) throw new Error("HTTP " + res.status);
@@ -391,6 +406,23 @@
           modelInfo.className = "copilot-meta-row";
           modelInfo.textContent = `ID #${t.assistant.id}`;
 
+          const actionsRow = document.createElement("div");
+          actionsRow.style.display = "flex";
+          actionsRow.style.gap = "6px";
+
+          if (t.user && t.user.content) {
+            const regenBtn = document.createElement("button");
+            regenBtn.type = "button";
+            regenBtn.className = "copilot-copy-btn";
+            regenBtn.textContent = "Régénérer";
+            regenBtn.addEventListener("click", () => {
+              drawer.classList.add("open");
+              drawer.setAttribute("aria-hidden", "false");
+              askCopilot(t.user.content, refMsg.kind || "chat");
+            });
+            actionsRow.appendChild(regenBtn);
+          }
+
           const copyBtn = document.createElement("button");
           copyBtn.type = "button";
           copyBtn.className = "copilot-copy-btn";
@@ -408,8 +440,9 @@
               copyBtn.classList.remove("is-copied");
             }, 1600);
           });
+          actionsRow.appendChild(copyBtn);
 
-          footer.append(modelInfo, copyBtn);
+          footer.append(modelInfo, actionsRow);
           aiBubble.appendChild(footer);
           turnEl.appendChild(aiBubble);
         }
@@ -421,7 +454,7 @@
         listEl.scrollTop = listEl.scrollHeight;
       });
     } catch {
-      listEl.innerHTML = '<p class="copilot-empty">Impossible de charger l'historique Copilot.</p>';
+      listEl.innerHTML = '<p class="copilot-empty">Impossible de charger l\'historique Copilot.</p>';
     }
   }
 
@@ -448,6 +481,4 @@
     });
     obs.observe(detailsSection, { attributes: true, attributeFilter: ["style", "class"] });
   }
-});
 })();
-
