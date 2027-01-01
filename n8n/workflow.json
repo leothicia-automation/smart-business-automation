@@ -1,35 +1,214 @@
-{
-  "name": "My workflow",
-  "nodes": [
-    {
-      "parameters": {
-        "httpMethod": "POST",
-        "path": "new-request",
-        "options": {}
+[
+  {
+    "updatedAt": "2026-12-31T09:46:55.636Z",
+    "createdAt": "2026-12-30T11:18:44.315Z",
+    "id": "BjxYKWBE3s0ctNjb",
+    "name": "My workflow",
+    "description": null,
+    "active": true,
+    "isArchived": false,
+    "nodes": [
+      {
+        "parameters": {
+          "httpMethod": "POST",
+          "path": "new-request",
+          "options": {}
+        },
+        "type": "n8n-nodes-base.webhook",
+        "typeVersion": 2.3,
+        "position": [
+          144,
+          0
+        ],
+        "id": "ce480219-6c9b-41bf-ab0e-1f5d7fc78545",
+        "name": "Webhook",
+        "webhookId": "b2913ef2-7b1e-473c-96fb-9e2fcd657845"
       },
-      "type": "n8n-nodes-base.webhook",
-      "typeVersion": 2.3,
-      "position": [
-        0,
-        0
-      ],
-      "id": "ce480219-6c9b-41bf-ab0e-1f5d7fc78545",
-      "name": "Webhook",
-      "webhookId": "b2913ef2-7b1e-473c-96fb-9e2fcd657845"
+      {
+        "parameters": {
+          "promptType": "define",
+          "text": "=Tu es un expert en qualification commerciale B2B.\n\nAnalyse la demande commerciale reçue et produis un dossier de qualification complet.\n\nDONNÉES DU PROSPECT :\n\nNom : {{ $json.body.name }}\nEmail : {{ $json.body.email }}\nEntreprise : {{ $json.body.company }}\nSecteur : {{ $json.body.industry }}\nNombre de salariés : {{ $json.body.employees }}\nService recherché : {{ $json.body.service_interest }}\nMessage : {{ $json.body.message }}\n\nMISSION :\n\n1. Identifier le besoin principal.\n2. Évaluer le potentiel commercial : faible, moyen ou élevé.\n3. Déterminer la priorité : basse, normale ou urgente.\n4. Attribuer un score de 0 à 100 et justifier ce score.\n5. Recommander des solutions adaptées.\n6. Identifier les informations manquantes.\n7. Déterminer la prochaine action commerciale.\n8. Rédiger un email personnalisé.\n\nRÈGLES :\n\n- N'invente aucune information.\n- Si une donnée est absente, utilise une valeur vide ou une liste vide selon le type.\n- Le score doit être justifié.\n- L'email est uniquement un brouillon.\n- N'envoie aucun email.\n- validation_status doit toujours être PENDING.\n\nRespecte exactement la structure JSON imposée par le Structured Output Parser.",
+          "hasOutputParser": true,
+          "batching": {}
+        },
+        "type": "@n8n/n8n-nodes-langchain.chainLlm",
+        "typeVersion": 1.9,
+        "position": [
+          368,
+          0
+        ],
+        "id": "332bac0c-706e-408e-adc8-2ce8552c6e68",
+        "name": "Basic LLM Chain"
+      },
+      {
+        "parameters": {
+          "model": "qwen2.5:7b",
+          "options": {}
+        },
+        "type": "@n8n/n8n-nodes-langchain.lmChatOllama",
+        "typeVersion": 1,
+        "position": [
+          304,
+          208
+        ],
+        "id": "6dbfdf0c-6eb9-421c-8468-bae3560ed2c3",
+        "name": "Ollama Chat Model",
+        "credentials": {
+          "ollamaApi": {
+            "id": "cAL4c26iEDcqQZ3F",
+            "name": "Ollama account 2"
+          }
+        }
+      },
+      {
+        "parameters": {
+          "jsonSchemaExample": "{\n  \"prospect_name\": \"Jean Martin\",\n  \"email\": \"jean.martin@example.com\",\n  \"company\": \"Future Tech\",\n  \"industry\": \"Technologie\",\n  \"employees\": 35,\n  \"main_need\": \"Automatisation du service client\",\n  \"commercial_potential\": \"élevé\",\n  \"priority\": \"urgente\",\n  \"score\": 85,\n  \"score_justification\": \"Besoin clairement exprimé et potentiel commercial intéressant.\",\n  \"recommended_solutions\": [\n    \"Automatisation des demandes clients\",\n    \"Qualification des prospects\",\n    \"Suivi commercial automatisé\"\n  ],\n  \"missing_information\": [\n    \"Volume mensuel des demandes\",\n    \"Outils actuellement utilisés\"\n  ],\n  \"next_action\": \"Organiser un rendez-vous de découverte\",\n  \"email_subject\": \"Votre projet d'automatisation\",\n  \"email_body\": \"Bonjour Jean, merci pour votre demande. Nous aimerions échanger avec vous afin de comprendre vos besoins et étudier les solutions adaptées.\",\n  \"validation_status\": \"PENDING\"\n}",
+          "autoFix": true
+        },
+        "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
+        "typeVersion": 1.3,
+        "position": [
+          496,
+          208
+        ],
+        "id": "ef828a67-40b9-4497-ab9b-8f8ff9d1b65b",
+        "name": "Structured Output Parser"
+      },
+      {
+        "parameters": {
+          "model": "qwen2.5:7b",
+          "options": {}
+        },
+        "type": "@n8n/n8n-nodes-langchain.lmChatOllama",
+        "typeVersion": 1,
+        "position": [
+          432,
+          416
+        ],
+        "id": "75177972-3547-4302-859a-3f776d33bd5f",
+        "name": "Ollama Chat Model1",
+        "credentials": {
+          "ollamaApi": {
+            "id": "cAL4c26iEDcqQZ3F",
+            "name": "Ollama account 2"
+          }
+        }
+      },
+      {
+        "parameters": {
+          "method": "POST",
+          "url": "http://host.docker.internal:8000/qualification",
+          "sendBody": true,
+          "specifyBody": "json",
+          "jsonBody": "={{ {\n  \"request_id\": $(\"Webhook\").first().json.body.id,\n  \"qualification\": $json.output\n} }}",
+          "options": {}
+        },
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.5,
+        "position": [
+          720,
+          0
+        ],
+        "id": "e13d58dd-ca32-4ca6-8735-e26cac40bf74",
+        "name": "HTTP Request"
+      }
+    ],
+    "connections": {
+      "Webhook": {
+        "main": [
+          [
+            {
+              "node": "Basic LLM Chain",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Ollama Chat Model": {
+        "ai_languageModel": [
+          [
+            {
+              "node": "Basic LLM Chain",
+              "type": "ai_languageModel",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Structured Output Parser": {
+        "ai_outputParser": [
+          [
+            {
+              "node": "Basic LLM Chain",
+              "type": "ai_outputParser",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Ollama Chat Model1": {
+        "ai_languageModel": [
+          [
+            {
+              "node": "Structured Output Parser",
+              "type": "ai_languageModel",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Basic LLM Chain": {
+        "main": [
+          [
+            {
+              "node": "HTTP Request",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      }
+    },
+    "settings": {
+      "executionOrder": "v1",
+      "binaryMode": "separate"
+    },
+    "staticData": null,
+    "meta": {
+      "templateCredsSetupCompleted": true
+    },
+    "nodeGroups": [],
+    "pinData": {},
+    "versionId": "31914fca-303e-4f82-9cbb-ef813d9d89de",
+    "activeVersionId": "31914fca-303e-4f82-9cbb-ef813d9d89de",
+    "versionCounter": 82,
+    "triggerCount": 1,
+    "sourceWorkflowId": null,
+    "tags": [],
+    "shared": [
+      {
+        "updatedAt": "2026-12-30T11:18:44.318Z",
+        "createdAt": "2026-12-30T11:18:44.318Z",
+        "role": "workflow:owner",
+        "workflowId": "BjxYKWBE3s0ctNjb",
+        "projectId": "GeG0qUnyR4rETzaM",
+        "project": {
+          "updatedAt": "2026-12-30T11:13:27.736Z",
+          "createdAt": "2026-12-30T11:12:15.714Z",
+          "id": "GeG0qUnyR4rETzaM",
+          "name": "Leothicia virginia <virginialeothicia@gmail.com>",
+          "type": "personal",
+          "icon": null,
+          "description": null,
+          "customTelemetryTags": [],
+          "creatorId": "38736b43-0f7d-4b43-8f48-6284de5c66ac"
+        }
+      }
+    ],
+    "versionMetadata": {
+      "name": "AI",
+      "description": "Automation"
     }
-  ],
-  "pinData": {},
-  "connections": {},
-  "active": true,
-  "settings": {
-    "executionOrder": "v1",
-    "binaryMode": "separate"
-  },
-  "versionId": "ddd49099-2b17-4d90-8685-c3e6f82cc570",
-  "meta": {
-    "instanceId": "af86440020085d1a266bba2121df2eed564913eadf82925272fff1edc6707c22"
-  },
-  "nodeGroups": [],
-  "id": "BjxYKWBE3s0ctNjb",
-  "tags": []
-}
+  }
+]
